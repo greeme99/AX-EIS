@@ -1,0 +1,1773 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AX-EIS | 경영정보시스템</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    /* ──────────────────────────────────────────
+       RESET & BASE
+    ────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1a1d27;
+      --surface2:  #22263a;
+      --border:    #2e3352;
+      --text:      #e2e6f0;
+      --text2:     #8a92b2;
+      --primary:   #4f8ef7;
+      --success:   #2ecc8a;
+      --warning:   #f0b429;
+      --danger:    #f75555;
+      --sidebar-w: 220px;
+      --header-h:  60px;
+    }
+    /* ── LIGHT MODE ── */
+    body.light {
+      --bg:       #f0f2f7;
+      --surface:  #ffffff;
+      --surface2: #e8eaf2;
+      --border:   #d4d8e8;
+      --text:     #1a1d2e;
+      --text2:    #5a6080;
+    }
+    /* ── THEME TOGGLE ── */
+    .theme-toggle {
+      display: flex; align-items: center; gap: 8px;
+      cursor: pointer; padding: 6px 12px; border-radius: 20px;
+      background: var(--surface2); border: 1px solid var(--border);
+      font-size: 12px; font-weight: 600; color: var(--text2);
+      transition: all 0.2s; user-select: none;
+    }
+    .theme-toggle:hover { border-color: var(--primary); color: var(--primary); }
+    .toggle-track {
+      width: 32px; height: 18px; border-radius: 9px; background: var(--border);
+      position: relative; transition: background 0.25s;
+    }
+    body.light .toggle-track { background: var(--primary); }
+    .toggle-thumb {
+      width: 14px; height: 14px; border-radius: 50%; background: #fff;
+      position: absolute; top: 2px; left: 2px;
+      transition: transform 0.25s; box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    body.light .toggle-thumb { transform: translateX(14px); }
+    body { font-family: 'Segoe UI', -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* ──────────────────────────────────────────
+       HEADER
+    ────────────────────────────────────────── */
+    header {
+      height: var(--header-h); background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon { width: 32px; height: 32px; background: var(--primary); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .logo-text { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
+    .logo-sub { font-size: 11px; color: var(--text2); }
+    .header-right { display: flex; align-items: center; gap: 20px; }
+    .clock { font-size: 13px; color: var(--text2); font-feature-settings: 'tnum'; }
+    .badge { background: var(--danger); color: #fff; border-radius: 10px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+    .avatar { width: 32px; height: 32px; background: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+    /* ──────────────────────────────────────────
+       SIDEBAR
+    ────────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-w); background: var(--surface);
+      border-right: 1px solid var(--border);
+      position: fixed; top: var(--header-h); bottom: 0; left: 0;
+      display: flex; flex-direction: column; padding: 16px 0; overflow-y: auto;
+    }
+    .nav-section { margin-bottom: 8px; }
+    .nav-label { font-size: 10px; font-weight: 600; color: var(--text2); letter-spacing: 1px; padding: 8px 20px 4px; text-transform: uppercase; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 20px; cursor: pointer; transition: background 0.15s;
+      font-size: 13px; color: var(--text2); border-left: 3px solid transparent;
+    }
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active { background: rgba(79,142,247,0.12); color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
+    .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+    .nav-badge { margin-left: auto; background: var(--danger); color: #fff; border-radius: 8px; padding: 1px 6px; font-size: 10px; font-weight: 700; }
+    .sidebar-footer { margin-top: auto; padding: 16px 20px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text2); }
+
+    /* ──────────────────────────────────────────
+       MAIN CONTENT
+    ────────────────────────────────────────── */
+    .main { margin-left: var(--sidebar-w); margin-top: var(--header-h); padding: 24px; min-height: calc(100vh - var(--header-h)); }
+    .page { display: none; }
+    .page.active { display: block; }
+    .page-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .page-sub { font-size: 13px; color: var(--text2); margin-bottom: 24px; }
+
+    /* ──────────────────────────────────────────
+       KPI CARDS
+    ────────────────────────────────────────── */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; position: relative; overflow: hidden; transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+    .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .kpi-card.blue::before { background: var(--primary); }
+    .kpi-card.green::before { background: var(--success); }
+    .kpi-card.yellow::before { background: var(--warning); }
+    .kpi-card.red::before { background: var(--danger); }
+    .kpi-label { font-size: 11px; color: var(--text2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .kpi-value { font-size: 28px; font-weight: 700; margin-bottom: 6px; line-height: 1; }
+    .kpi-meta { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+    .kpi-icon { position: absolute; right: 16px; top: 16px; font-size: 28px; opacity: 0.10; }
+    .kpi-spark-wrap { margin-top: 10px; position: relative; z-index: 1; }
+    .kpi-spark { width: 100%; height: 36px; display: block; border-radius: 4px; }
+    .up { color: var(--success); }
+    .down { color: var(--danger); }
+    .neutral { color: var(--text2); }
+
+    /* ──────────────────────────────────────────
+       CHART CONTAINERS
+    ────────────────────────────────────────── */
+    .chart-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .chart-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .chart-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .chart-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+    }
+    .chart-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    .chart-sub { font-size: 11px; color: var(--text2); margin-bottom: 16px; }
+    .chart-wrap { position: relative; height: 220px; }
+    .chart-wrap-sm { position: relative; height: 160px; }
+
+    /* ──────────────────────────────────────────
+       TABLES
+    ────────────────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { background: var(--surface2); color: var(--text2); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 14px; text-align: left; }
+    td { padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--text); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .status-pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+    .pill-g { background: rgba(46,204,138,0.15); color: var(--success); }
+    .pill-y { background: rgba(240,180,41,0.15); color: var(--warning); }
+    .pill-r { background: rgba(247,85,85,0.15); color: var(--danger); }
+    .pill-b { background: rgba(79,142,247,0.15); color: var(--primary); }
+
+    /* ──────────────────────────────────────────
+       ALERT PANEL
+    ────────────────────────────────────────── */
+    .alert-list { display: flex; flex-direction: column; gap: 10px; }
+    .alert-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-radius: 10px; border: 1px solid; }
+    .alert-item.danger { background: rgba(247,85,85,0.07); border-color: rgba(247,85,85,0.3); }
+    .alert-item.warning { background: rgba(240,180,41,0.07); border-color: rgba(240,180,41,0.3); }
+    .alert-item.info { background: rgba(79,142,247,0.07); border-color: rgba(79,142,247,0.3); }
+    .alert-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+    .dot-r { background: var(--danger); }
+    .dot-y { background: var(--warning); }
+    .dot-b { background: var(--primary); }
+    .alert-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+    .alert-desc { font-size: 12px; color: var(--text2); }
+    .alert-time { font-size: 11px; color: var(--text2); margin-top: 4px; }
+
+    /* ──────────────────────────────────────────
+       TABS
+    ────────────────────────────────────────── */
+    .tab-bar { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+    .tab { padding: 8px 16px; font-size: 13px; font-weight: 500; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all 0.15s; }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+    .tab:hover:not(.active) { color: var(--text); }
+
+    /* ──────────────────────────────────────────
+       PROGRESS BARS
+    ────────────────────────────────────────── */
+    .progress-item { margin-bottom: 14px; }
+    .progress-header { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+    .progress-label { color: var(--text); }
+    .progress-pct { font-weight: 600; }
+    .progress-bar { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+
+    /* ──────────────────────────────────────────
+       MISC UTILITIES
+    ────────────────────────────────────────── */
+    .flex-between { display: flex; justify-content: space-between; align-items: center; }
+    .section-hd { font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+    .divider { height: 1px; background: var(--border); margin: 20px 0; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--surface2); color: var(--text2); }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; transition: opacity 0.15s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-outline { background: transparent; color: var(--text2); border: 1px solid var(--border); }
+    .btn:hover { opacity: 0.85; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── DRILL-DOWN DRAWER ── */
+    .dd-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      z-index: 500; backdrop-filter: blur(2px);
+    }
+    .dd-overlay.open { display: block; }
+    .dd-drawer {
+      position: fixed; top: 0; right: -600px; bottom: 0; width: 580px;
+      background: var(--surface); border-left: 1px solid var(--border);
+      z-index: 501; display: flex; flex-direction: column;
+      transition: right 0.3s cubic-bezier(.4,0,.2,1);
+      overflow: hidden;
+    }
+    .dd-drawer.open { right: 0; }
+    .dd-header {
+      display: flex; align-items: center; gap: 14px;
+      padding: 20px 24px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .dd-color-bar { width: 4px; height: 40px; border-radius: 2px; flex-shrink: 0; }
+    .dd-title { flex: 1; }
+    .dd-title h2 { font-size: 17px; font-weight: 700; margin-bottom: 2px; }
+    .dd-title p  { font-size: 12px; color: var(--text2); }
+    .dd-close {
+      width: 32px; height: 32px; border-radius: 8px; background: var(--surface2);
+      border: none; color: var(--text2); font-size: 18px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; transition: background 0.15s;
+    }
+    .dd-close:hover { background: var(--border); color: var(--text); }
+    .dd-body { flex: 1; overflow-y: auto; padding: 20px 24px; }
+    .dd-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 20px; }
+    .dd-stat { background: var(--surface2); border-radius: 10px; padding: 12px 14px; }
+    .dd-stat-label { font-size: 10px; color: var(--text2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
+    .dd-stat-value { font-size: 18px; font-weight: 700; }
+    .dd-stat-sub { font-size: 11px; color: var(--text2); margin-top: 2px; }
+    .dd-section { margin-bottom: 20px; }
+    .dd-section-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .dd-chart-wrap { height: 200px; position: relative; }
+    .dd-insight { background: var(--surface2); border-radius: 10px; padding: 14px 16px; }
+    .dd-insight-item { display: flex; gap: 10px; font-size: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+    .dd-insight-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .dd-insight-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+    .kpi-card { cursor: pointer; }
+    .kpi-card:active { transform: translateY(0) scale(0.98); }
+
+    /* ── MONTH FILTER BAR ── */
+    .dash-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    .dash-header-left h1 { font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+    .dash-header-left p  { font-size: 13px; color: var(--text2); }
+    .dash-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .month-filter { display: flex; gap: 4px; background: var(--surface2); padding: 4px; border-radius: 10px; }
+    .month-btn {
+      padding: 5px 12px; border-radius: 7px; border: none; background: transparent;
+      color: var(--text2); font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+    }
+    .month-btn:hover { color: var(--text); background: var(--border); }
+    .month-btn.active { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(79,142,247,0.35); }
+    .btn-pdf { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+    .btn-pdf:hover { border-color: var(--danger); color: var(--danger); }
+
+    /* ── TRAFFIC LIGHT (주간회의) ── */
+    .weekly-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    .signal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; display: flex; align-items: center; gap: 14px; }
+    .signal-dot { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+    .sig-g { background: var(--success); color: var(--success); }
+    .sig-y { background: var(--warning); color: var(--warning); }
+    .sig-r { background: var(--danger);  color: var(--danger); }
+    .signal-body { flex: 1; }
+    .signal-label { font-size: 11px; color: var(--text2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .signal-value { font-size: 22px; font-weight: 700; line-height: 1.2; }
+    .signal-meta  { font-size: 11px; color: var(--text2); margin-top: 1px; }
+    .weekly-table-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    .weekly-issue-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+
+    /* ── PRINT ── */
+    @media print {
+      header, nav.sidebar, .dash-controls, .nav-badge, .dd-overlay, .dd-drawer,
+      .kpi-icon, .alert-item .btn { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .main { margin: 0 !important; padding: 16px !important; }
+      .page { display: block !important; }
+      .page:not(#page-dashboard) { display: none !important; }
+      .kpi-card, .chart-box, .alert-item { border: 1px solid #ddd !important; background: #fff !important; break-inside: avoid; }
+      .chart-grid, .chart-grid-3 { grid-template-columns: 1fr 1fr !important; }
+      --text: #000; --text2: #444; --surface: #fff; --surface2: #f5f5f5; --border: #ddd;
+    }
+
+    @media (max-width: 900px) {
+      .chart-grid { grid-template-columns: 1fr; }
+      .chart-grid-3 { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .weekly-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ HEADER ═══════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">EIS</div>
+    <div>
+      <div class="logo-text">AX-EIS</div>
+      <div class="logo-sub">경영정보시스템 · v1.0 Prototype</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="clock" id="clock">2026-06-26 09:00:00</div>
+    <div>⚠️ 알림 <span class="badge" id="alertCount">3</span></div>
+    <div class="theme-toggle" onclick="toggleTheme()" title="다크/라이트 모드 전환">
+      <span id="themeLabel">🌙 다크</span>
+      <div class="toggle-track"><div class="toggle-thumb"></div></div>
+    </div>
+    <div class="avatar">임</div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════ SIDEBAR ═══════════════════════════════ -->
+<nav class="sidebar">
+  <div class="nav-section">
+    <div class="nav-label">경영 현황</div>
+    <div class="nav-item active" onclick="showPage('dashboard')">
+      <span class="nav-icon">📊</span> 경영 대시보드
+    </div>
+    <div class="nav-item" onclick="showPage('sales')">
+      <span class="nav-icon">💰</span> 영업 / 매출
+    </div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">운영 현황</div>
+    <div class="nav-item" onclick="showPage('scm')">
+      <span class="nav-icon">🏭</span> SCM / 생산
+    </div>
+    <div class="nav-item" onclick="showPage('quality')">
+      <span class="nav-icon">✅</span> 품질 (QMS)
+      <span class="nav-badge">2</span>
+    </div>
+    <div class="nav-item" onclick="showPage('rd')">
+      <span class="nav-icon">🔬</span> R&D / 기술
+    </div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">분석 · 보고</div>
+    <div class="nav-item" onclick="showPage('weekly')">
+      <span class="nav-icon">📅</span> 주간회의 요약
+    </div>
+    <div class="nav-item" onclick="showPage('reports')">
+      <span class="nav-icon">📋</span> 정기 보고
+    </div>
+    <div class="nav-item" onclick="showPage('alerts')">
+      <span class="nav-icon">🔔</span> 알림 · 이슈
+      <span class="nav-badge">3</span>
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    UniERP 연동: <span style="color:var(--warning)">목업 데이터</span><br>
+    기준일: 2026-06-26
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════ MAIN ═══════════════════════════════ -->
+<main class="main">
+
+  <!-- ─────────────────────── PAGE: 경영 대시보드 ─────────────────────── -->
+  <div class="page active" id="page-dashboard">
+    <div class="dash-header">
+      <div class="dash-header-left">
+        <h1>경영 대시보드</h1>
+        <p id="dash-sub">2026년 6월 기준 · 주요 경영지표 종합 현황</p>
+      </div>
+      <div class="dash-controls">
+        <div class="month-filter">
+          <button class="month-btn" onclick="setMonth(0)">1월</button>
+          <button class="month-btn" onclick="setMonth(1)">2월</button>
+          <button class="month-btn" onclick="setMonth(2)">3월</button>
+          <button class="month-btn" onclick="setMonth(3)">4월</button>
+          <button class="month-btn" onclick="setMonth(4)">5월</button>
+          <button class="month-btn active" onclick="setMonth(5)">6월</button>
+        </div>
+        <button class="btn-pdf" onclick="printDashboard()">🖨️ PDF 저장</button>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card blue" onclick="openDrilldown('sales')">
+        <div class="kpi-icon">💰</div>
+        <div class="kpi-label">월 매출 달성률</div>
+        <div class="kpi-value" id="kv-sales" style="color:var(--primary)">94.2%</div>
+        <div class="kpi-meta" id="km-sales"><span class="up">▲ 2.1%p</span><span class="neutral">&nbsp;전월 대비</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-sales" data-v="88,90,91,92.1,91.5,92.8,93.4,94.2" data-c="#4f8ef7"></canvas></div>
+      </div>
+      <div class="kpi-card green" onclick="openDrilldown('profit')">
+        <div class="kpi-icon">📈</div>
+        <div class="kpi-label">영업이익률</div>
+        <div class="kpi-value" id="kv-profit" style="color:var(--success)">8.7%</div>
+        <div class="kpi-meta" id="km-profit"><span class="up">▲ 0.4%p</span><span class="neutral">&nbsp;전월 대비</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-profit" data-v="8.0,8.1,8.2,8.1,8.3,8.4,8.5,8.7" data-c="#2ecc8a"></canvas></div>
+      </div>
+      <div class="kpi-card blue" onclick="openDrilldown('backlog')">
+        <div class="kpi-icon">📦</div>
+        <div class="kpi-label">수주잔량 (억원)</div>
+        <div class="kpi-value" id="kv-backlog" style="color:var(--primary)">247</div>
+        <div class="kpi-meta" id="km-backlog"><span class="up">▲ 18억</span><span class="neutral">&nbsp;전주 대비</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-backlog" data-v="210,215,218,222,228,232,239,247" data-c="#4f8ef7"></canvas></div>
+      </div>
+      <div class="kpi-card green" onclick="openDrilldown('mps')">
+        <div class="kpi-icon">🏭</div>
+        <div class="kpi-label">MPS 달성률</div>
+        <div class="kpi-value" id="kv-mps" style="color:var(--success)">96.8%</div>
+        <div class="kpi-meta" id="km-mps"><span class="up">▲ 1.3%p</span><span class="neutral">&nbsp;전월 대비</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-mps" data-v="94.0,94.5,95.0,95.5,95.8,96.0,96.5,96.8" data-c="#2ecc8a"></canvas></div>
+      </div>
+      <div class="kpi-card green" onclick="openDrilldown('delivery')">
+        <div class="kpi-icon">🚚</div>
+        <div class="kpi-label">납기준수율</div>
+        <div class="kpi-value" id="kv-delivery" style="color:var(--success)">98.1%</div>
+        <div class="kpi-meta" id="km-delivery"><span class="neutral">목표 97.0%</span><span class="up">&nbsp;✓ 달성</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-delivery" data-v="96.4,96.8,97.2,97.5,97.8,98.0,97.9,98.1" data-c="#2ecc8a"></canvas></div>
+      </div>
+      <div class="kpi-card yellow" onclick="openDrilldown('defect')">
+        <div class="kpi-icon">⚠️</div>
+        <div class="kpi-label">공정 불량률 (PPM)</div>
+        <div class="kpi-value" id="kv-defect" style="color:var(--warning)">1,240</div>
+        <div class="kpi-meta" id="km-defect"><span class="down">▼ 목표 1,000</span><span class="neutral">&nbsp;개선 중</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-defect" data-v="1800,1650,1450,1350,1200,1050,980,1240" data-c="#f0b429"></canvas></div>
+      </div>
+      <div class="kpi-card red" onclick="openDrilldown('claim')">
+        <div class="kpi-icon">🚨</div>
+        <div class="kpi-label">시장 클레임 (건)</div>
+        <div class="kpi-value" id="kv-claim" style="color:var(--danger)">7</div>
+        <div class="kpi-meta" id="km-claim"><span class="down">▲ 3건</span><span class="neutral">&nbsp;전월 대비 증가</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-claim" data-v="2,3,4,3,4,5,5,7" data-c="#f75555"></canvas></div>
+      </div>
+      <div class="kpi-card blue" onclick="openDrilldown('rd')">
+        <div class="kpi-icon">🔬</div>
+        <div class="kpi-label">개발 완료율</div>
+        <div class="kpi-value" id="kv-rd" style="color:var(--primary)">72.3%</div>
+        <div class="kpi-meta" id="km-rd"><span class="neutral">진행 중 8건 / 완료 21건</span></div>
+        <div class="kpi-spark-wrap"><canvas class="kpi-spark" id="ks-rd" data-v="60,63,65,66,68,70,71,72.3" data-c="#4f8ef7"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Charts Row 1 -->
+    <div class="chart-grid">
+      <div class="chart-box">
+        <div class="chart-title">월별 매출 실적 vs 목표 (억원)</div>
+        <div class="chart-sub">2026년 1~6월</div>
+        <div class="chart-wrap"><canvas id="c-sales"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">부문별 KPI 달성 현황</div>
+        <div class="chart-sub">2026년 6월 기준 (목표 대비 %)</div>
+        <div class="chart-wrap"><canvas id="c-radar"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Charts Row 2 -->
+    <div class="chart-grid-3">
+      <div class="chart-box">
+        <div class="chart-title">불량률 추이 (PPM)</div>
+        <div class="chart-sub">1~6월</div>
+        <div class="chart-wrap-sm"><canvas id="c-defect"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">납기준수율 추이</div>
+        <div class="chart-sub">1~6월 (%)</div>
+        <div class="chart-wrap-sm"><canvas id="c-delivery"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">재고회전율</div>
+        <div class="chart-sub">부자재 / 재공 / 완제품</div>
+        <div class="chart-wrap-sm"><canvas id="c-inv"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div class="chart-box">
+      <div class="flex-between" style="margin-bottom:16px">
+        <div class="section-hd" style="margin:0">⚡ 주요 이슈 및 경영 알림</div>
+        <button class="btn btn-outline" onclick="showPage('alerts')">전체보기</button>
+      </div>
+      <div class="alert-list">
+        <div class="alert-item danger">
+          <div class="alert-dot dot-r"></div>
+          <div>
+            <div class="alert-title">🚨 [품질] SMD Line 3 불량률 급등</div>
+            <div class="alert-desc">6월 22일부터 SMD 3라인 공정불량 2,100 PPM 발생 — 원인 분석 중 (담당: 김품질팀장)</div>
+            <div class="alert-time">2026-06-25 14:32</div>
+          </div>
+        </div>
+        <div class="alert-item warning">
+          <div class="alert-dot dot-y"></div>
+          <div>
+            <div class="alert-title">⚠️ [SCM] A고객사 6월 발주 15% 감소 통보</div>
+            <div class="alert-desc">A전자 구매담당으로부터 6월 말 최종 발주 기존 계획 대비 15% 감소 — MPS 재조정 검토 필요</div>
+            <div class="alert-time">2026-06-24 09:10</div>
+          </div>
+        </div>
+        <div class="alert-item info">
+          <div class="alert-dot dot-b"></div>
+          <div>
+            <div class="alert-title">ℹ️ [R&D] 차세대 제품 인증 일정 D-14</div>
+            <div class="alert-desc">신제품 X-700 KC/CE 인증 완료 예정일 7월 10일 — 일정 준수 모니터링 중</div>
+            <div class="alert-time">2026-06-23 11:00</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: 영업/매출 ─────────────────────── -->
+  <div class="page" id="page-sales">
+    <div class="page-title">영업 / 매출</div>
+    <div class="page-sub">수주·매출 실적 및 고객별 현황 · 2026년 6월</div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card blue">
+        <div class="kpi-label">6월 매출 (억원)</div>
+        <div class="kpi-value" style="color:var(--primary)">182.4</div>
+        <div class="kpi-meta"><span class="neutral">목표 193.6억</span></div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">달성률</div>
+        <div class="kpi-value" style="color:var(--warning)">94.2%</div>
+        <div class="kpi-meta"><span class="up">▲ 2.1%p</span><span class="neutral">&nbsp;전월</span></div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">수주잔량 (억원)</div>
+        <div class="kpi-value" style="color:var(--primary)">247</div>
+        <div class="kpi-meta"><span class="neutral">7월 예측 출하 195억</span></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">YTD 누계 매출</div>
+        <div class="kpi-value" style="color:var(--success)">1,042</div>
+        <div class="kpi-meta"><span class="neutral">목표 1,100억 대비 94.7%</span></div>
+      </div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chart-box">
+        <div class="chart-title">채널별 매출 구성 (2026년 누계)</div>
+        <div class="chart-sub">대기업납품 / 자가브랜드 / OEM / ODM</div>
+        <div class="chart-wrap"><canvas id="c-channel"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">영업부 수요예측 vs 실제 수주 편차율</div>
+        <div class="chart-sub">1~6월 (%) — 편차 클수록 계획 정확도 낮음</div>
+        <div class="chart-wrap"><canvas id="c-forecast-gap"></canvas></div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="section-hd">고객사별 수주 / 납품 현황</div>
+      <table>
+        <thead>
+          <tr><th>고객사</th><th>채널</th><th>6월 수주(억)</th><th>납품(억)</th><th>달성률</th><th>수요예측 편차</th><th>상태</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>A전자</b></td><td><span class="tag">대기업납품</span></td><td>68.0</td><td>57.8</td><td>85.0%</td><td class="down">-15.0%</td><td><span class="status-pill pill-y">주의</span></td></tr>
+          <tr><td><b>B전자</b></td><td><span class="tag">대기업납품</span></td><td>42.5</td><td>41.9</td><td>98.6%</td><td class="up">+1.4%</td><td><span class="status-pill pill-g">정상</span></td></tr>
+          <tr><td><b>자가브랜드</b></td><td><span class="tag">자브랜드</span></td><td>35.0</td><td>34.2</td><td>97.7%</td><td class="up">+2.3%</td><td><span class="status-pill pill-g">정상</span></td></tr>
+          <tr><td><b>C사 OEM</b></td><td><span class="tag">OEM</span></td><td>22.0</td><td>22.5</td><td>102.3%</td><td class="up">+4.1%</td><td><span class="status-pill pill-g">초과</span></td></tr>
+          <tr><td><b>D사 ODM</b></td><td><span class="tag">ODM</span></td><td>18.0</td><td>16.8</td><td>93.3%</td><td class="down">-6.7%</td><td><span class="status-pill pill-y">주의</span></td></tr>
+          <tr><td><b>기타</b></td><td><span class="tag">기타</span></td><td>8.1</td><td>9.2</td><td>113.6%</td><td class="up">+9.2%</td><td><span class="status-pill pill-b">특이</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: SCM/생산 ─────────────────────── -->
+  <div class="page" id="page-scm">
+    <div class="page-title">SCM / 생산</div>
+    <div class="page-sub">MPS 달성 · 납기 · 재고 · 공급계획 현황 · 2026년 6월</div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card green">
+        <div class="kpi-label">MPS 달성률</div>
+        <div class="kpi-value" style="color:var(--success)">96.8%</div>
+        <div class="kpi-meta"><span class="neutral">목표 97% · 미달 0.2%p</span></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">납기준수율</div>
+        <div class="kpi-value" style="color:var(--success)">98.1%</div>
+        <div class="kpi-meta"><span class="up">목표 97% ✓</span></div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">재고회전율 (월)</div>
+        <div class="kpi-value" style="color:var(--warning)">4.2회</div>
+        <div class="kpi-meta"><span class="neutral">목표 5.0회 · 개선필요</span></div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">라인 가동률</div>
+        <div class="kpi-value" style="color:var(--primary)">88.4%</div>
+        <div class="kpi-meta"><span class="neutral">SMD 3라인 점검으로 일부 저하</span></div>
+      </div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chart-box">
+        <div class="chart-title">MPS 계획 vs 실적 (월별 생산수량, 천개)</div>
+        <div class="chart-sub">1~6월 생산계획 대비 실적</div>
+        <div class="chart-wrap"><canvas id="c-mps"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">재고 구성 현황 (억원)</div>
+        <div class="chart-sub">수입부품 · 재공품 · 완제품</div>
+        <div class="chart-wrap"><canvas id="c-stock"></canvas></div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="section-hd">주요 품목 납기 현황</div>
+      <table>
+        <thead>
+          <tr><th>품목코드</th><th>품명</th><th>계획수량</th><th>생산수량</th><th>달성률</th><th>납기일</th><th>상태</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>P-1021</td><td>무선충전 모듈 A형</td><td>50,000</td><td>49,200</td><td>98.4%</td><td>2026-06-30</td><td><span class="status-pill pill-g">정상</span></td></tr>
+          <tr><td>P-1034</td><td>IoT 센서 보드 B형</td><td>30,000</td><td>28,100</td><td>93.7%</td><td>2026-06-28</td><td><span class="status-pill pill-y">주의</span></td></tr>
+          <tr><td>P-2012</td><td>전원공급장치 C형</td><td>20,000</td><td>20,500</td><td>102.5%</td><td>2026-06-29</td><td><span class="status-pill pill-g">초과달성</span></td></tr>
+          <tr><td>P-2031</td><td>BT 통신모듈 D형</td><td>15,000</td><td>12,300</td><td>82.0%</td><td>2026-06-26</td><td><span class="status-pill pill-r">지연위험</span></td></tr>
+          <tr><td>P-3001</td><td>소형가전 메인보드</td><td>8,000</td><td>7,900</td><td>98.8%</td><td>2026-07-05</td><td><span class="status-pill pill-g">정상</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: 품질 ─────────────────────── -->
+  <div class="page" id="page-quality">
+    <div class="page-title">품질 현황 (QMS)</div>
+    <div class="page-sub">수입·공정·출하·시장 품질 종합 현황 · 2026년 6월</div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card yellow">
+        <div class="kpi-label">공정불량률 (PPM)</div>
+        <div class="kpi-value" style="color:var(--warning)">1,240</div>
+        <div class="kpi-meta"><span class="down">목표 1,000 · 초과</span></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">출하검사 합격률</div>
+        <div class="kpi-value" style="color:var(--success)">99.6%</div>
+        <div class="kpi-meta"><span class="up">목표 99.5% ✓</span></div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">시장 클레임 (건)</div>
+        <div class="kpi-value" style="color:var(--danger)">7</div>
+        <div class="kpi-meta"><span class="down">▲ 3건 전월 대비</span></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">수입검사 합격률</div>
+        <div class="kpi-value" style="color:var(--success)">97.3%</div>
+        <div class="kpi-meta"><span class="neutral">목표 97.0% ✓</span></div>
+      </div>
+    </div>
+
+    <div class="chart-grid-2">
+      <div class="chart-box">
+        <div class="chart-title">공정불량률 추이 (PPM)</div>
+        <div class="chart-sub">1~6월 · 빨간선 = 목표 (1,000 PPM)</div>
+        <div class="chart-wrap"><canvas id="c-ppm"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">시장 클레임 발생 추이</div>
+        <div class="chart-sub">1~6월 (건수)</div>
+        <div class="chart-wrap"><canvas id="c-claim"></canvas></div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="section-hd">품질 이슈 상위 현황</div>
+      <table>
+        <thead>
+          <tr><th>구분</th><th>발생 내용</th><th>라인/공정</th><th>발생일</th><th>5Why 상태</th><th>조치 상태</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="tag">공정</span></td><td>SMD 3라인 솔더볼 불량</td><td>SMD-L3</td><td>06-22</td><td><span class="status-pill pill-b">분석중</span></td><td><span class="status-pill pill-y">조치중</span></td></tr>
+          <tr><td><span class="tag">시장</span></td><td>A전자 납품품 접촉불량 클레임</td><td>조립-L2</td><td>06-20</td><td><span class="status-pill pill-g">완료</span></td><td><span class="status-pill pill-b">대책수립</span></td></tr>
+          <tr><td><span class="tag">시장</span></td><td>자가브랜드 충전 불량 AS</td><td>최종검사</td><td>06-18</td><td><span class="status-pill pill-g">완료</span></td><td><span class="status-pill pill-g">완료</span></td></tr>
+          <tr><td><span class="tag">수입</span></td><td>커패시터 K사 로트 불량</td><td>수입검사</td><td>06-15</td><td><span class="status-pill pill-g">완료</span></td><td><span class="status-pill pill-g">반품조치</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: R&D ─────────────────────── -->
+  <div class="page" id="page-rd">
+    <div class="page-title">R&D / 기술</div>
+    <div class="page-sub">개발 프로젝트 · 특허 · 인증 현황 · 2026년 6월</div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card blue">
+        <div class="kpi-label">진행 프로젝트</div>
+        <div class="kpi-value" style="color:var(--primary)">29건</div>
+        <div class="kpi-meta"><span class="neutral">완료 21 · 진행 8건</span></div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">개발 일정 준수율</div>
+        <div class="kpi-value" style="color:var(--success)">84.5%</div>
+        <div class="kpi-meta"><span class="neutral">목표 85% · 근접</span></div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">누적 등록 특허</div>
+        <div class="kpi-value" style="color:var(--primary)">143건</div>
+        <div class="kpi-meta"><span class="up">▲ 올해 +18건</span></div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">인증 진행중</div>
+        <div class="kpi-value" style="color:var(--warning)">4건</div>
+        <div class="kpi-meta"><span class="neutral">KC 2 · CE 1 · UL 1</span></div>
+      </div>
+    </div>
+
+    <div class="chart-box" style="margin-bottom:16px">
+      <div class="section-hd">주요 개발 프로젝트 진행 현황</div>
+      <div class="progress-item">
+        <div class="progress-header"><span class="progress-label">X-700 차세대 스마트홈 허브</span><span class="progress-pct" style="color:var(--warning)">78%</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:78%;background:var(--warning)"></div></div>
+      </div>
+      <div class="progress-item">
+        <div class="progress-header"><span class="progress-label">무선충전 3.0 모듈 (15W)</span><span class="progress-pct" style="color:var(--success)">92%</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:92%;background:var(--success)"></div></div>
+      </div>
+      <div class="progress-item">
+        <div class="progress-header"><span class="progress-label">AI 기반 에너지 관리 IC</span><span class="progress-pct" style="color:var(--primary)">45%</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:45%;background:var(--primary)"></div></div>
+      </div>
+      <div class="progress-item">
+        <div class="progress-header"><span class="progress-label">초소형 BT 5.3 모듈 ODM</span><span class="progress-pct" style="color:var(--success)">100%</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:100%;background:var(--success)"></div></div>
+      </div>
+      <div class="progress-item">
+        <div class="progress-header"><span class="progress-label">산업용 IoT 센서 플랫폼</span><span class="progress-pct" style="color:var(--danger)">31%</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:31%;background:var(--danger)"></div></div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <div class="section-hd">인증 일정 관리</div>
+      <table>
+        <thead>
+          <tr><th>제품명</th><th>인증 종류</th><th>시험기관</th><th>접수일</th><th>예정 완료</th><th>D-day</th><th>상태</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>X-700</td><td>KC (전기용품)</td><td>KTL</td><td>2026-05-20</td><td>2026-07-10</td><td style="color:var(--warning)">D-14</td><td><span class="status-pill pill-b">시험중</span></td></tr>
+          <tr><td>X-700</td><td>CE (유럽)</td><td>TÜV</td><td>2026-05-25</td><td>2026-07-25</td><td style="color:var(--primary)">D-29</td><td><span class="status-pill pill-b">시험중</span></td></tr>
+          <tr><td>무선충전 3.0</td><td>KC (무선기기)</td><td>NRRA</td><td>2026-06-01</td><td>2026-07-15</td><td style="color:var(--warning)">D-19</td><td><span class="status-pill pill-b">접수</span></td></tr>
+          <tr><td>IoT 센서</td><td>UL (북미)</td><td>UL</td><td>2026-06-10</td><td>2026-08-30</td><td style="color:var(--success)">D-65</td><td><span class="status-pill pill-g">준비중</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: 주간 경영회의 요약 ─────────────────────── -->
+  <div class="page" id="page-weekly">
+    <div class="dash-header">
+      <div class="dash-header-left">
+        <h1>주간 경영회의 요약</h1>
+        <p>2026년 6월 4주차 (6/23~6/26) · 전주 대비 변동 현황</p>
+      </div>
+      <div class="dash-controls">
+        <button class="btn-pdf" onclick="window.print()">🖨️ PDF 저장</button>
+      </div>
+    </div>
+
+    <!-- 신호등 KPI -->
+    <div class="section-hd">🚦 핵심 KPI 신호등</div>
+    <div class="weekly-grid" style="margin-bottom:20px">
+      <div class="signal-card">
+        <div class="signal-dot sig-y"></div>
+        <div class="signal-body">
+          <div class="signal-label">월 매출 달성률</div>
+          <div class="signal-value" style="color:var(--warning)">94.2%</div>
+          <div class="signal-meta">목표 100% · 전주 대비 <span style="color:var(--success)">▲ 0.8%p</span></div>
+        </div>
+      </div>
+      <div class="signal-card">
+        <div class="signal-dot sig-g"></div>
+        <div class="signal-body">
+          <div class="signal-label">MPS 달성률</div>
+          <div class="signal-value" style="color:var(--success)">96.8%</div>
+          <div class="signal-meta">목표 97% · 전주 대비 <span style="color:var(--success)">▲ 0.3%p</span></div>
+        </div>
+      </div>
+      <div class="signal-card">
+        <div class="signal-dot sig-g"></div>
+        <div class="signal-body">
+          <div class="signal-label">납기준수율</div>
+          <div class="signal-value" style="color:var(--success)">98.1%</div>
+          <div class="signal-meta">목표 97% · 전주 대비 <span style="color:var(--success)">▲ 0.2%p</span> ✓</div>
+        </div>
+      </div>
+      <div class="signal-card">
+        <div class="signal-dot sig-r"></div>
+        <div class="signal-body">
+          <div class="signal-label">공정 불량률</div>
+          <div class="signal-value" style="color:var(--danger)">1,240 PPM</div>
+          <div class="signal-meta">목표 1,000 · 전주 대비 <span style="color:var(--danger)">▲ 260 PPM</span></div>
+        </div>
+      </div>
+      <div class="signal-card">
+        <div class="signal-dot sig-r"></div>
+        <div class="signal-body">
+          <div class="signal-label">시장 클레임</div>
+          <div class="signal-value" style="color:var(--danger)">7건</div>
+          <div class="signal-meta">목표 ≤3건 · 전주 대비 <span style="color:var(--danger)">▲ 2건</span></div>
+        </div>
+      </div>
+      <div class="signal-card">
+        <div class="signal-dot sig-g"></div>
+        <div class="signal-body">
+          <div class="signal-label">영업이익률</div>
+          <div class="signal-value" style="color:var(--success)">8.7%</div>
+          <div class="signal-meta">목표 9% · 전주 대비 <span style="color:var(--success)">▲ 0.4%p</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 전주 대비 변동 표 -->
+    <div class="weekly-table-box">
+      <div class="section-hd" style="margin-bottom:14px">📊 전주 대비 주요 KPI 변동</div>
+      <table>
+        <thead>
+          <tr><th>구분</th><th>KPI 항목</th><th>전전주 (W2)</th><th>전주 (W3)</th><th>이번 주 (W4)</th><th>변동</th><th>목표</th><th>신호</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>영업</td><td>매출 달성률</td><td>91.5%</td><td>93.4%</td><td><b>94.2%</b></td><td><span class="up">▲ 0.8%p</span></td><td>100%</td><td><span class="status-pill pill-y">주의</span></td></tr>
+          <tr><td>영업</td><td>수주잔량(억)</td><td>232</td><td>239</td><td><b>247</b></td><td><span class="up">▲ 8억</span></td><td>—</td><td><span class="status-pill pill-g">정상</span></td></tr>
+          <tr><td>생산</td><td>MPS 달성률</td><td>96.0%</td><td>96.5%</td><td><b>96.8%</b></td><td><span class="up">▲ 0.3%p</span></td><td>97%</td><td><span class="status-pill pill-y">주의</span></td></tr>
+          <tr><td>생산</td><td>납기준수율</td><td>97.8%</td><td>97.9%</td><td><b>98.1%</b></td><td><span class="up">▲ 0.2%p</span></td><td>97%</td><td><span class="status-pill pill-g">달성</span></td></tr>
+          <tr><td>품질</td><td>공정불량(PPM)</td><td>1,050</td><td>980</td><td><b>1,240</b></td><td><span class="down">▲ 260</span></td><td>1,000</td><td><span class="status-pill pill-r">위험</span></td></tr>
+          <tr><td>품질</td><td>시장 클레임(건)</td><td>4</td><td>5</td><td><b>7</b></td><td><span class="down">▲ 2건</span></td><td>≤3</td><td><span class="status-pill pill-r">위험</span></td></tr>
+          <tr><td>재무</td><td>영업이익률</td><td>8.4%</td><td>8.5%</td><td><b>8.7%</b></td><td><span class="up">▲ 0.2%p</span></td><td>9%</td><td><span class="status-pill pill-y">주의</span></td></tr>
+          <tr><td>R&D</td><td>개발 완료율</td><td>70%</td><td>71%</td><td><b>72.3%</b></td><td><span class="up">▲ 1.3%p</span></td><td>85%</td><td><span class="status-pill pill-b">진행</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 핵심 이슈 -->
+    <div class="weekly-issue-box">
+      <div class="section-hd" style="margin-bottom:14px">🔥 핵심 이슈 및 경영 결정 사항</div>
+      <div class="alert-list">
+        <div class="alert-item danger">
+          <div class="alert-dot dot-r"></div>
+          <div>
+            <div class="alert-title">[즉각조치] SMD-L3 솔더볼 불량 급등 → 불량률 1,240 PPM</div>
+            <div class="alert-desc">6/22 발생, 시장클레임(A전자 3건)과 연관 의심. 리플로우 온도 재조정 6/28 예정. 해당 LOT 출하 보류 중. <b>결정필요: 6/28 이후 출하 재개 여부 품질위원회 승인 필요</b></div>
+          </div>
+        </div>
+        <div class="alert-item warning">
+          <div class="alert-dot dot-y"></div>
+          <div>
+            <div class="alert-title">[대응검토] A전자 6월 발주 15% 감소 → 7월 MPS·재고 영향</div>
+            <div class="alert-desc">수주잔량 82억 중 A전자분 조정으로 7월 MPS 재편 필요. 잉여 캐파 타 고객사 수주 확대 또는 자가브랜드 선행생산 전환 검토. <b>결정필요: 7월 MPS 재조정안 금주 내 확정</b></div>
+          </div>
+        </div>
+        <div class="alert-item info">
+          <div class="alert-dot dot-b"></div>
+          <div>
+            <div class="alert-title">[모니터링] X-700 KC인증 D-14 · 무선충전 3.0 양산 준비 92%</div>
+            <div class="alert-desc">X-700 KC인증 7/10 완료 시 Q3 양산 일정 유지. 무선충전 3.0 고객 사전 샘플 7/1 발송 예정. <b>결정필요: 무선충전 3.0 가격 최종 확정 (영업부 7/3 제안)</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: 정기 보고 ─────────────────────── -->
+  <div class="page" id="page-reports">
+    <div class="page-title">정기 보고</div>
+    <div class="page-sub">주간·월간·분기 경영회의 보고 자료 관리</div>
+    <div class="chart-box">
+      <div class="section-hd">보고 주기 및 현황</div>
+      <table>
+        <thead><tr><th>보고 종류</th><th>주기</th><th>최근 보고일</th><th>다음 보고일</th><th>담당</th><th>상태</th></tr></thead>
+        <tbody>
+          <tr><td><b>주간 경영회의</b></td><td>매주 월요일</td><td>2026-06-23</td><td>2026-06-30</td><td>경영기획팀</td><td><span class="status-pill pill-b">준비중</span></td></tr>
+          <tr><td><b>월간 결산 보고</b></td><td>익월 5일</td><td>2026-06-05</td><td>2026-07-05</td><td>재무팀</td><td><span class="status-pill pill-y">예정</span></td></tr>
+          <tr><td><b>분기 경영검토 (QMR)</b></td><td>분기말 익월</td><td>2026-04-08</td><td>2026-07-10</td><td>전 부문장</td><td><span class="status-pill pill-y">예정</span></td></tr>
+          <tr><td><b>R&D 기술위원회</b></td><td>월 1회</td><td>2026-06-12</td><td>2026-07-10</td><td>연구소장</td><td><span class="status-pill pill-y">예정</span></td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:24px;padding:16px;background:var(--surface2);border-radius:8px;font-size:13px;color:var(--text2)">
+        💡 <b>중급 단계 개발 예정</b>: UniERP 데이터 자동 연동 → 보고서 자동 생성 → PDF/PPT 다운로드 기능
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────────────────── PAGE: 알림·이슈 ─────────────────────── -->
+  <div class="page" id="page-alerts">
+    <div class="page-title">알림 / 이슈 관리</div>
+    <div class="page-sub">전사 KPI 이상 탐지 및 주요 이슈 현황</div>
+    <div class="tab-bar">
+      <div class="tab active">전체 (3)</div>
+      <div class="tab">긴급 (1)</div>
+      <div class="tab">경고 (1)</div>
+      <div class="tab">정보 (1)</div>
+    </div>
+    <div class="alert-list">
+      <div class="alert-item danger">
+        <div class="alert-dot dot-r"></div>
+        <div style="flex:1">
+          <div class="flex-between">
+            <div class="alert-title">🚨 [긴급·품질] SMD Line 3 공정불량 급등</div>
+            <span class="status-pill pill-r">조치중</span>
+          </div>
+          <div class="alert-desc">SMD 3라인에서 솔더볼 불량 2,100 PPM 발생. 정상 기준치(1,000 PPM) 대비 2.1배 초과. 원인: 리플로우 온도 프로파일 이탈 추정 / 5Why 분석 진행 중 / 해당 로트 출하 보류 조치.</div>
+          <div class="alert-time">발생: 2026-06-22 · 등록: 2026-06-25 14:32 · 담당: 김○○ 품질팀장</div>
+        </div>
+      </div>
+      <div class="alert-item warning">
+        <div class="alert-dot dot-y"></div>
+        <div style="flex:1">
+          <div class="flex-between">
+            <div class="alert-title">⚠️ [경고·SCM] A전자 6월 발주 15% 축소 통보</div>
+            <span class="status-pill pill-y">검토중</span>
+          </div>
+          <div class="alert-desc">A전자 구매팀으로부터 6월 말 최종 발주 물량 기존 예측(68억) 대비 -15% 감소(약 57.8억) 공식 통보 접수. 7월 MPS 재조정 및 재고 완충 방안 검토 필요.</div>
+          <div class="alert-time">발생: 2026-06-24 09:10 · 담당: 이○○ 영업본부장</div>
+        </div>
+      </div>
+      <div class="alert-item info">
+        <div class="alert-dot dot-b"></div>
+        <div style="flex:1">
+          <div class="flex-between">
+            <div class="alert-title">ℹ️ [정보·R&D] X-700 KC인증 시험 D-14</div>
+            <span class="status-pill pill-b">모니터링</span>
+          </div>
+          <div class="alert-desc">차세대 X-700 제품 KC 인증 시험 완료 예정일 7월 10일. 현재 시험 진행률 70% 수준. 일정 내 완료 시 8월 양산 계획 유지 가능. 담당자 주간 진행상황 확인 요망.</div>
+          <div class="alert-time">등록: 2026-06-23 11:00 · 담당: 박○○ 선행연구팀장</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ═══════════════════════════════ DRILL-DOWN DRAWER ═══════════════════════════════ -->
+<div class="dd-overlay" id="dd-overlay" onclick="closeDrilldown()"></div>
+<div class="dd-drawer" id="dd-drawer">
+  <div class="dd-header">
+    <div class="dd-color-bar" id="dd-color-bar"></div>
+    <div class="dd-title">
+      <h2 id="dd-title">KPI 상세</h2>
+      <p id="dd-sub">—</p>
+    </div>
+    <button class="dd-close" onclick="closeDrilldown()">✕</button>
+  </div>
+  <div class="dd-body">
+    <div class="dd-stats" id="dd-stats"></div>
+    <div class="dd-section">
+      <div class="dd-section-title">📈 월별 추이</div>
+      <div class="dd-chart-wrap"><canvas id="dd-chart"></canvas></div>
+    </div>
+    <div class="dd-section">
+      <div class="dd-section-title">📋 세부 현황</div>
+      <div id="dd-table"></div>
+    </div>
+    <div class="dd-section">
+      <div class="dd-section-title">💡 시사점 및 액션</div>
+      <div class="dd-insight" id="dd-insights"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════════════ */
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  // Re-draw charts if needed
+  if (id === 'dashboard') initDashboardCharts();
+  if (id === 'sales')     initSalesCharts();
+  if (id === 'scm')       initScmCharts();
+  if (id === 'quality')   initQualityCharts();
+}
+
+/* ══════════════════════════════════════════════
+   CLOCK
+══════════════════════════════════════════════ */
+function updateClock() {
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('clock').textContent =
+    `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+updateClock(); setInterval(updateClock, 1000);
+
+/* ══════════════════════════════════════════════
+   CHART DEFAULTS
+══════════════════════════════════════════════ */
+Chart.defaults.color = '#8a92b2';
+Chart.defaults.borderColor = '#2e3352';
+Chart.defaults.font.family = "'Segoe UI', sans-serif";
+Chart.defaults.font.size = 11;
+
+const MONTHS = ['1월','2월','3월','4월','5월','6월'];
+
+/* ══════════════════════════════════════════════
+   MONTHLY KPI DATA (0=1월 … 5=6월)
+══════════════════════════════════════════════ */
+const M_SALES_A  = [165, 171, 178, 183, 176, 182];
+const M_SALES_T  = [175, 175, 185, 185, 185, 194];
+const M_DEFECT_A = [1520,1380,1200,1100, 980,1240];
+const M_DELIV_A  = [96.8,97.2,97.8,98.0,97.6,98.1];
+
+// KPI card values & meta per month
+const M_KPI = [
+  // 1월
+  { sales:'94.3%', salesM:'<span class="up">▲ 1.2%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    profit:'7.8%', profitM:'<span class="down">▼ 0.2%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    backlog:'210', backlogM:'<span class="up">▲ 8억</span><span class="neutral">&nbsp;전주 대비</span>',
+    mps:'98.3%', mpsM:'<span class="up">▲ 0.5%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    delivery:'96.4%', delivM:'<span class="down">▼ 97.0%</span><span class="neutral">&nbsp;목표 미달</span>',
+    defect:'1,520', defectM:'<span class="down">목표 1,000 초과</span>',
+    claim:'2', claimM:'<span class="up">▼ 1건</span><span class="neutral">&nbsp;전월 감소</span>',
+    rd:'60.0%', rdM:'<span class="neutral">진행 중 12건 / 완료 17건</span>',
+    radar:[94,78,96,98,84,78], sparkSales:'88,89,90,91,92,93,94,94.3' },
+  // 2월
+  { sales:'97.7%', salesM:'<span class="up">▲ 3.4%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    profit:'8.0%', profitM:'<span class="up">▲ 0.2%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    backlog:'215', backlogM:'<span class="up">▲ 5억</span><span class="neutral">&nbsp;전주 대비</span>',
+    mps:'98.3%', mpsM:'<span class="neutral">±0%p</span><span class="neutral">&nbsp;전월 동일</span>',
+    delivery:'96.8%', delivM:'<span class="neutral">목표 97.0%</span><span class="down">&nbsp;▼ 미달</span>',
+    defect:'1,380', defectM:'<span class="up">▼ 140</span><span class="neutral">&nbsp;개선</span>',
+    claim:'3', claimM:'<span class="down">▲ 1건</span><span class="neutral">&nbsp;전월 증가</span>',
+    rd:'63.0%', rdM:'<span class="neutral">진행 중 11건 / 완료 18건</span>',
+    radar:[98,80,97,98,87,80], sparkSales:'89,91,92,93,95,96,97,97.7' },
+  // 3월
+  { sales:'96.2%', salesM:'<span class="down">▼ 1.5%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    profit:'8.1%', profitM:'<span class="up">▲ 0.1%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    backlog:'218', backlogM:'<span class="up">▲ 3억</span><span class="neutral">&nbsp;전주 대비</span>',
+    mps:'99.2%', mpsM:'<span class="up">▲ 0.9%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    delivery:'97.2%', delivM:'<span class="neutral">목표 97.0%</span><span class="up">&nbsp;✓ 달성</span>',
+    defect:'1,200', defectM:'<span class="up">▼ 180</span><span class="neutral">&nbsp;개선</span>',
+    claim:'4', claimM:'<span class="down">▲ 1건</span><span class="neutral">&nbsp;전월 증가</span>',
+    rd:'65.0%', rdM:'<span class="neutral">진행 중 10건 / 완료 19건</span>',
+    radar:[96,81,97,99,86,82], sparkSales:'90,92,93,94,95,96,96,96.2' },
+  // 4월
+  { sales:'98.9%', salesM:'<span class="up">▲ 2.7%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    profit:'8.2%', profitM:'<span class="up">▲ 0.1%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    backlog:'222', backlogM:'<span class="up">▲ 4억</span><span class="neutral">&nbsp;전주 대비</span>',
+    mps:'99.2%', mpsM:'<span class="neutral">±0%p</span><span class="neutral">&nbsp;전월 동일</span>',
+    delivery:'97.5%', delivM:'<span class="neutral">목표 97.0%</span><span class="up">&nbsp;✓ 달성</span>',
+    defect:'1,100', defectM:'<span class="up">▼ 100</span><span class="neutral">&nbsp;개선</span>',
+    claim:'3', claimM:'<span class="up">▼ 1건</span><span class="neutral">&nbsp;전월 감소</span>',
+    rd:'67.0%', rdM:'<span class="neutral">진행 중 10건 / 완료 19건</span>',
+    radar:[99,82,98,99,87,84], sparkSales:'92,94,95,96,97,98,98,98.9' },
+  // 5월
+  { sales:'92.1%', salesM:'<span class="down">▼ 6.8%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    profit:'8.3%', profitM:'<span class="up">▲ 0.1%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    backlog:'228', backlogM:'<span class="up">▲ 6억</span><span class="neutral">&nbsp;전주 대비</span>',
+    mps:'98.4%', mpsM:'<span class="down">▼ 0.8%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    delivery:'97.8%', delivM:'<span class="neutral">목표 97.0%</span><span class="up">&nbsp;✓ 달성</span>',
+    defect:'980', defectM:'<span class="up">▼ 120</span><span class="neutral">&nbsp;목표 이내 달성</span>',
+    claim:'4', claimM:'<span class="down">▲ 1건</span><span class="neutral">&nbsp;전월 증가</span>',
+    rd:'70.0%', rdM:'<span class="neutral">진행 중 9건 / 완료 20건</span>',
+    radar:[92,83,98,98,98,85], sparkSales:'88,89,90,91,91.5,92,92.1,92.1' },
+  // 6월 (현재)
+  { sales:'94.2%', salesM:'<span class="up">▲ 2.1%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    profit:'8.7%', profitM:'<span class="up">▲ 0.4%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    backlog:'247', backlogM:'<span class="up">▲ 18억</span><span class="neutral">&nbsp;전주 대비</span>',
+    mps:'96.8%', mpsM:'<span class="up">▲ 1.3%p</span><span class="neutral">&nbsp;전월 대비</span>',
+    delivery:'98.1%', delivM:'<span class="neutral">목표 97.0%</span><span class="up">&nbsp;✓ 달성</span>',
+    defect:'1,240', defectM:'<span class="down">▼ 목표 1,000</span><span class="neutral">&nbsp;개선 중</span>',
+    claim:'7', claimM:'<span class="down">▲ 3건</span><span class="neutral">&nbsp;전월 대비 증가</span>',
+    rd:'72.3%', rdM:'<span class="neutral">진행 중 8건 / 완료 21건</span>',
+    radar:[94,87,98,97,85,85], sparkSales:'88,90,91,92.1,91.5,92.8,93.4,94.2' }
+];
+
+let currentMonth = 5; // 0-based, 기본값 6월
+
+/* ══════════════════════════════════════════════
+   SET MONTH — KPI 카드 + 차트 일괄 갱신
+══════════════════════════════════════════════ */
+function setMonth(idx) {
+  currentMonth = idx;
+  const d = M_KPI[idx];
+  const label = MONTHS[idx];
+
+  // 기준월 표시 갱신
+  document.getElementById('dash-sub').textContent =
+    `2026년 ${label} 기준 · 주요 경영지표 종합 현황`;
+
+  // 월 버튼 활성화
+  document.querySelectorAll('.month-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', i === idx);
+  });
+
+  // KPI 카드 값 갱신
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.innerHTML = val; };
+  set('kv-sales',    d.sales);    set('km-sales',    d.salesM);
+  set('kv-profit',   d.profit);   set('km-profit',   d.profitM);
+  set('kv-backlog',  d.backlog);  set('km-backlog',  d.backlogM);
+  set('kv-mps',      d.mps);      set('km-mps',      d.mpsM);
+  set('kv-delivery', d.delivery); set('km-delivery', d.delivM);
+  set('kv-defect',   d.defect);   set('km-defect',   d.defectM);
+  set('kv-claim',    d.claim);    set('km-claim',    d.claimM);
+  set('kv-rd',       d.rd);       set('km-rd',       d.rdM);
+
+  // 스파크라인 갱신 (매출달성률)
+  const sparkSales = document.getElementById('ks-sales');
+  if (sparkSales) { sparkSales.dataset.v = d.sparkSales; }
+
+  // 차트 갱신 (슬라이스)
+  initDashboardCharts(idx);
+  requestAnimationFrame(() => drawSparklines());
+}
+
+/* ══════════════════════════════════════════════
+   PDF PRINT
+══════════════════════════════════════════════ */
+function printDashboard() {
+  // 대시보드 페이지가 활성화 상태가 아니면 먼저 전환
+  if (!document.getElementById('page-dashboard').classList.contains('active')) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-dashboard').classList.add('active');
+  }
+  setTimeout(() => window.print(), 200);
+}
+
+/* ══════════════════════════════════════════════
+   DASHBOARD CHARTS
+══════════════════════════════════════════════ */
+let chartInstances = {};
+
+function destroyChart(id) {
+  if (chartInstances[id]) { chartInstances[id].destroy(); delete chartInstances[id]; }
+}
+
+function initDashboardCharts(mIdx) {
+  const m = (mIdx !== undefined) ? mIdx : currentMonth;
+  const lbs  = MONTHS.slice(0, m + 1);
+  const sA   = M_SALES_A.slice(0, m + 1);
+  const sT   = M_SALES_T.slice(0, m + 1);
+  const dA   = M_DEFECT_A.slice(0, m + 1);
+  const dlA  = M_DELIV_A.slice(0, m + 1);
+  const dT   = Array(m + 1).fill(1000);
+  const dlT  = Array(m + 1).fill(97);
+  const radar = M_KPI[m].radar;
+
+  // 매출 vs 목표
+  destroyChart('c-sales');
+  chartInstances['c-sales'] = new Chart(document.getElementById('c-sales'), {
+    type: 'bar',
+    data: {
+      labels: lbs,
+      datasets: [
+        { label: '실적', data: sA, backgroundColor: 'rgba(79,142,247,0.7)', borderRadius: 4 },
+        { label: '목표', data: sT, type: 'line', borderColor: '#f0b429', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 4, tension: 0.3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: false, min: 150 } } }
+  });
+
+  // 레이더 (선택 월 기준)
+  destroyChart('c-radar');
+  chartInstances['c-radar'] = new Chart(document.getElementById('c-radar'), {
+    type: 'radar',
+    data: {
+      labels: ['매출달성','영업이익','납기준수','MPS달성','품질(역)','R&D일정'],
+      datasets: [
+        { label: '달성', data: radar, borderColor: '#4f8ef7', backgroundColor: 'rgba(79,142,247,0.15)', borderWidth: 2, pointBackgroundColor: '#4f8ef7' },
+        { label: '목표', data: [100,90,97,97,100,90], borderColor: '#f0b429', backgroundColor: 'transparent', borderWidth: 1, borderDash: [4,4] }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 60, max: 105, ticks: { stepSize: 15 } } }, plugins: { legend: { position: 'top' } } }
+  });
+
+  // 불량률
+  destroyChart('c-defect');
+  chartInstances['c-defect'] = new Chart(document.getElementById('c-defect'), {
+    type: 'line',
+    data: {
+      labels: lbs,
+      datasets: [
+        { label: '불량률(PPM)', data: dA, borderColor: '#f75555', backgroundColor: 'rgba(247,85,85,0.1)', tension: 0.3, fill: true, pointRadius: 4 },
+        { label: '목표', data: dT, borderColor: '#f0b429', borderDash: [4,4], borderWidth: 1.5, pointRadius: 0 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } }
+  });
+
+  // 납기준수율
+  destroyChart('c-delivery');
+  chartInstances['c-delivery'] = new Chart(document.getElementById('c-delivery'), {
+    type: 'line',
+    data: {
+      labels: lbs,
+      datasets: [
+        { label: '납기준수율(%)', data: dlA, borderColor: '#2ecc8a', backgroundColor: 'rgba(46,204,138,0.1)', tension: 0.3, fill: true, pointRadius: 4 },
+        { label: '목표', data: dlT, borderColor: '#f0b429', borderDash: [4,4], borderWidth: 1.5, pointRadius: 0 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { min: 94, max: 100 } } }
+  });
+
+  // 재고회전율 (월 무관 구조 데이터)
+  destroyChart('c-inv');
+  chartInstances['c-inv'] = new Chart(document.getElementById('c-inv'), {
+    type: 'doughnut',
+    data: {
+      labels: ['수입부품', '재공품', '완제품'],
+      datasets: [{ data: [45, 30, 25], backgroundColor: ['#4f8ef7','#f0b429','#2ecc8a'], borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+  });
+}
+
+/* ══════════════════════════════════════════════
+   SALES CHARTS
+══════════════════════════════════════════════ */
+function initSalesCharts() {
+  destroyChart('c-channel');
+  chartInstances['c-channel'] = new Chart(document.getElementById('c-channel'), {
+    type: 'doughnut',
+    data: {
+      labels: ['대기업납품','자가브랜드','OEM','ODM','기타'],
+      datasets: [{ data: [52, 19, 14, 11, 4], backgroundColor: ['#4f8ef7','#2ecc8a','#f0b429','#f75555','#8a92b2'], borderWidth: 0, hoverOffset: 8 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+  });
+
+  destroyChart('c-forecast-gap');
+  chartInstances['c-forecast-gap'] = new Chart(document.getElementById('c-forecast-gap'), {
+    type: 'bar',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: '예측편차(%)', data: [8.2, 6.4, 11.5, 5.1, 14.3, 15.0], backgroundColor: (ctx) => ctx.raw > 10 ? 'rgba(247,85,85,0.7)' : 'rgba(79,142,247,0.7)', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, title: { display: true, text: '편차율 (%)' } } } }
+  });
+}
+
+/* ══════════════════════════════════════════════
+   SCM CHARTS
+══════════════════════════════════════════════ */
+function initScmCharts() {
+  destroyChart('c-mps');
+  chartInstances['c-mps'] = new Chart(document.getElementById('c-mps'), {
+    type: 'bar',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: 'MPS 계획 (천개)', data: [120,118,125,130,128,132], backgroundColor: 'rgba(79,142,247,0.4)', borderRadius: 4 },
+        { label: '실 생산 (천개)', data: [118,116,124,129,126,127.8], backgroundColor: 'rgba(46,204,138,0.7)', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: false, min: 100 } } }
+  });
+
+  destroyChart('c-stock');
+  chartInstances['c-stock'] = new Chart(document.getElementById('c-stock'), {
+    type: 'bar',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: '수입부품', data: [38,41,35,37,40,42], backgroundColor: '#4f8ef7', borderRadius: 2 },
+        { label: '재공품', data: [22,20,24,21,19,23], backgroundColor: '#f0b429', borderRadius: 2 },
+        { label: '완제품', data: [18,15,20,17,14,19], backgroundColor: '#2ecc8a', borderRadius: 2 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { x: { stacked: true }, y: { stacked: true } } }
+  });
+}
+
+/* ══════════════════════════════════════════════
+   QUALITY CHARTS
+══════════════════════════════════════════════ */
+function initQualityCharts() {
+  destroyChart('c-ppm');
+  chartInstances['c-ppm'] = new Chart(document.getElementById('c-ppm'), {
+    type: 'line',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: '공정불량(PPM)', data: [1520,1380,1200,1100,980,1240], borderColor: '#f75555', backgroundColor: 'rgba(247,85,85,0.1)', tension: 0.3, fill: true, pointRadius: 5 },
+        { label: '목표(PPM)', data: [1000,1000,1000,1000,1000,1000], borderColor: '#f0b429', borderDash: [5,5], borderWidth: 2, pointRadius: 0 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } }
+  });
+
+  destroyChart('c-claim');
+  chartInstances['c-claim'] = new Chart(document.getElementById('c-claim'), {
+    type: 'bar',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: '클레임(건)', data: [3,5,2,4,4,7], backgroundColor: (ctx) => ctx.raw >= 6 ? 'rgba(247,85,85,0.8)' : 'rgba(240,180,41,0.7)', borderRadius: 4 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 2 } } } }
+  });
+}
+
+/* ══════════════════════════════════════════════
+   SPARKLINES
+══════════════════════════════════════════════ */
+function drawSparklines() {
+  document.querySelectorAll('.kpi-spark').forEach(canvas => {
+    const values = canvas.dataset.v.split(',').map(Number);
+    const color  = canvas.dataset.c;
+    const isLight = document.body.classList.contains('light');
+
+    // DPI-aware sizing
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const W = rect.width || 180;
+    const H = 36;
+    canvas.width  = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width  = W + 'px';
+    canvas.style.height = H + 'px';
+
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, W, H);
+
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const range = max - min || 1;
+    const pad = { l: 2, r: 2, t: 4, b: 4 };
+    const innerW = W - pad.l - pad.r;
+    const innerH = H - pad.t - pad.b;
+
+    const px = i => pad.l + (i / (values.length - 1)) * innerW;
+    const py = v => pad.t + (1 - (v - min) / range) * innerH;
+
+    // Filled area
+    const grad = ctx.createLinearGradient(0, pad.t, 0, H);
+    grad.addColorStop(0, color + '55');
+    grad.addColorStop(1, color + '00');
+    ctx.beginPath();
+    ctx.moveTo(px(0), py(values[0]));
+    for (let i = 1; i < values.length; i++) {
+      const cx = (px(i - 1) + px(i)) / 2;
+      ctx.bezierCurveTo(cx, py(values[i-1]), cx, py(values[i]), px(i), py(values[i]));
+    }
+    ctx.lineTo(px(values.length - 1), H);
+    ctx.lineTo(px(0), H);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Line
+    ctx.beginPath();
+    ctx.moveTo(px(0), py(values[0]));
+    for (let i = 1; i < values.length; i++) {
+      const cx = (px(i - 1) + px(i)) / 2;
+      ctx.bezierCurveTo(cx, py(values[i-1]), cx, py(values[i]), px(i), py(values[i]));
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap  = 'round';
+    ctx.stroke();
+
+    // Last point dot
+    const lx = px(values.length - 1);
+    const ly = py(values[values.length - 1]);
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+    ctx.strokeStyle = isLight ? '#fff' : '#1a1d27';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+}
+
+/* ══════════════════════════════════════════════
+   DARK / LIGHT MODE TOGGLE
+══════════════════════════════════════════════ */
+function toggleTheme() {
+  const isLight = document.body.classList.toggle('light');
+  document.getElementById('themeLabel').textContent = isLight ? '☀️ 라이트' : '🌙 다크';
+  localStorage.setItem('eis-theme', isLight ? 'light' : 'dark');
+
+  // Chart.js 색상 업데이트
+  const gridColor  = isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)';
+  const tickColor  = isLight ? '#5a6080' : '#8a92b2';
+  Chart.defaults.color = tickColor;
+  Chart.defaults.borderColor = gridColor;
+
+  // 스파크라인 재드로우 (테마 색 반영)
+  requestAnimationFrame(() => drawSparklines());
+
+  // 차트 재생성
+  const activePage = document.querySelector('.page.active');
+  if (activePage) {
+    const id = activePage.id.replace('page-', '');
+    if (id === 'dashboard') initDashboardCharts();
+    if (id === 'sales')     initSalesCharts();
+    if (id === 'scm')       initScmCharts();
+    if (id === 'quality')   initQualityCharts();
+  }
+}
+
+// 페이지 로드 시 저장된 테마 복원
+(function() {
+  const saved = localStorage.getItem('eis-theme');
+  if (saved === 'light') {
+    document.body.classList.add('light');
+    document.getElementById('themeLabel').textContent = '☀️ 라이트';
+    Chart.defaults.color = '#5a6080';
+    Chart.defaults.borderColor = 'rgba(0,0,0,0.07)';
+  }
+})();
+
+/* ══════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════ */
+initDashboardCharts();
+// 스파크라인은 레이아웃이 완전히 잡힌 뒤 실행
+requestAnimationFrame(() => drawSparklines());
+
+/* ══════════════════════════════════════════════
+   DRILL-DOWN DRAWER
+══════════════════════════════════════════════ */
+const DD_DATA = {
+  sales: {
+    title: '월 매출 달성률',
+    sub: '영업 실적 상세 · 2026년 6월',
+    color: '#4f8ef7',
+    stats: [
+      { label: '이번 달 실적', value: '182.4억', sub: '목표 193.6억' },
+      { label: '달성률',       value: '94.2%',   sub: '▲ 2.1%p 전월' },
+      { label: 'YTD 누계',     value: '1,042억', sub: '목표 1,100억' },
+      { label: '수주잔량',     value: '247억',   sub: '7월 출하 예정' }
+    ],
+    chartType: 'bar',
+    chartLabel: '월별 매출 실적 (억원)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [165,171,178,183,176,182],
+    target: [175,175,185,185,185,194],
+    table: {
+      head: ['고객사','채널','실적(억)','목표(억)','달성률'],
+      rows: [
+        ['A전자','대기업납품','57.8','68.0','85.0%'],
+        ['B전자','대기업납품','41.9','42.5','98.6%'],
+        ['자가브랜드','자브랜드','34.2','35.0','97.7%'],
+        ['C사 OEM','OEM','22.5','22.0','102.3%'],
+        ['D사 ODM','ODM','16.8','18.0','93.3%']
+      ]
+    },
+    insights: [
+      { color:'#f75555', text:'A전자 발주 15% 축소 → 6월 매출 달성률 하락의 주원인. 7월 MPS 재조정 필요' },
+      { color:'#2ecc8a', text:'C사 OEM 102.3% 초과 달성 — 추가 수주 협의 진행 중' },
+      { color:'#f0b429', text:'YTD 94.7% 수준. 하반기 목표 달성을 위해 월 195억 이상 유지 필요' }
+    ]
+  },
+  profit: {
+    title: '영업이익률',
+    sub: '수익성 상세 · 2026년 6월',
+    color: '#2ecc8a',
+    stats: [
+      { label: '영업이익률', value: '8.7%',   sub: '▲ 0.4%p 전월' },
+      { label: '매출총이익', value: '14.2%',  sub: '원가율 85.8%' },
+      { label: '판관비율',   value: '5.5%',   sub: '전월 5.7%' },
+      { label: '목표 이익률',value: '9.0%',   sub: '달성까지 0.3%p' }
+    ],
+    chartType: 'line',
+    chartLabel: '영업이익률 추이 (%)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [7.8,8.0,8.1,8.2,8.3,8.7],
+    target: [9.0,9.0,9.0,9.0,9.0,9.0],
+    table: {
+      head: ['항목','금액(억)','비율','전월비'],
+      rows: [
+        ['매출','182.4','100%','+3.4%'],
+        ['매출원가','156.5','85.8%','-0.2%p'],
+        ['매출총이익','25.9','14.2%','+0.2%p'],
+        ['판관비','9.9','5.5%','-0.2%p'],
+        ['영업이익','15.9','8.7%','+0.4%p']
+      ]
+    },
+    insights: [
+      { color:'#2ecc8a', text:'판관비율 5.5%로 전월 대비 0.2%p 개선 — 물류비 절감 효과' },
+      { color:'#f0b429', text:'원가율 85.8% 수준. 목표(85.0%) 대비 0.8%p 초과 — 원자재 단가 상승 영향' },
+      { color:'#4f8ef7', text:'Q3 목표 영업이익률 9.5% 달성을 위해 원가 절감 과제 집중 필요' }
+    ]
+  },
+  backlog: {
+    title: '수주잔량',
+    sub: '수주 파이프라인 · 2026년 6월 4주차',
+    color: '#4f8ef7',
+    stats: [
+      { label: '수주잔량', value: '247억',  sub: '▲ 18억 전주' },
+      { label: '7월 출하예정', value: '195억', sub: '달성 가능' },
+      { label: '8월 예측', value: '180억', sub: '미확정 포함' },
+      { label: '수주 잔량비', value: '1.35', sub: '월 매출 대비' }
+    ],
+    chartType: 'bar',
+    chartLabel: '주별 수주잔량 (억원)',
+    labels: ['W1','W2','W3','W4','W5','W6','W7','W8'],
+    actual: [210,215,218,222,228,232,239,247],
+    target: [220,220,220,220,230,230,230,240],
+    table: {
+      head: ['고객사','잔량(억)','7월 출하예정','상태'],
+      rows: [
+        ['A전자','82','65','주의'],
+        ['B전자','63','58','정상'],
+        ['자가브랜드','48','42','정상'],
+        ['C사 OEM','32','20','정상'],
+        ['D사 ODM','22','10','검토']
+      ]
+    },
+    insights: [
+      { color:'#4f8ef7', text:'수주잔량 247억으로 7주 연속 증가 — 파이프라인 양호' },
+      { color:'#f0b429', text:'A전자 잔량 82억 중 6월 발주 축소분 반영 → 7월 출하 일부 이월 가능성' },
+      { color:'#2ecc8a', text:'C사 OEM 신규 모델 수주 15억 추가 확정 (6/24)' }
+    ]
+  },
+  mps: {
+    title: 'MPS 달성률',
+    sub: '생산계획 달성 상세 · 2026년 6월',
+    color: '#2ecc8a',
+    stats: [
+      { label: 'MPS 달성률', value: '96.8%',  sub: '목표 97.0%' },
+      { label: '계획 생산량', value: '132천개', sub: '6월 기준' },
+      { label: '실 생산량',   value: '127.8천개', sub: '-4.2천개' },
+      { label: '라인 가동률', value: '88.4%',  sub: 'SMD3 점검 영향' }
+    ],
+    chartType: 'bar',
+    chartLabel: 'MPS 계획 vs 실적 (천개)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [118,116,124,129,126,127.8],
+    target: [120,118,125,130,128,132],
+    table: {
+      head: ['라인','계획(천개)','실적(천개)','달성률','상태'],
+      rows: [
+        ['SMD-L1','35','34.5','98.6%','정상'],
+        ['SMD-L2','30','29.8','99.3%','정상'],
+        ['SMD-L3','28','22.0','78.6%','점검'],
+        ['조립-L1','22','22.5','102.3%','초과'],
+        ['조립-L2','17','19.0','111.8%','초과']
+      ]
+    },
+    insights: [
+      { color:'#f75555', text:'SMD-L3 라인 불량 이슈로 가동률 78.6% — 전체 MPS 달성률 하락 주원인' },
+      { color:'#2ecc8a', text:'조립 라인 2곳이 계획 초과 생산하여 MPS 하락을 부분 보완' },
+      { color:'#f0b429', text:'SMD-L3 정상화 예정일 6/28 → 7월 MPS 97% 이상 회복 목표' }
+    ]
+  },
+  delivery: {
+    title: '납기준수율',
+    sub: '출하 납기 현황 · 2026년 6월',
+    color: '#2ecc8a',
+    stats: [
+      { label: '납기준수율', value: '98.1%',  sub: '▲ 목표 97.0%' },
+      { label: '총 출하건',  value: '2,840건', sub: '6월 누계' },
+      { label: '지연 건수',  value: '54건',    sub: '전월 대비 -12건' },
+      { label: '평균 리드타임', value: '3.2일', sub: '목표 3.5일 이내' }
+    ],
+    chartType: 'line',
+    chartLabel: '납기준수율 추이 (%)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [96.4,96.8,97.2,97.5,97.8,98.1],
+    target: [97,97,97,97,97,97],
+    table: {
+      head: ['고객사','출하건','지연건','준수율','주요 지연 원인'],
+      rows: [
+        ['A전자','820','12','98.5%','부품 수급'],
+        ['B전자','610','8','98.7%','없음'],
+        ['자가브랜드','720','18','97.5%','검사 지연'],
+        ['C사 OEM','450','10','97.8%','없음'],
+        ['D사 ODM','240','6','97.5%','설계 변경']
+      ]
+    },
+    insights: [
+      { color:'#2ecc8a', text:'납기준수율 6개월 연속 목표(97%) 달성 · 지속적 개선 추세' },
+      { color:'#f0b429', text:'자가브랜드 97.5% — 출하검사 병목 개선 필요 (인력 보강 검토 중)' },
+      { color:'#4f8ef7', text:'SMD-L3 이슈 해소 시 7월 납기준수율 98.5% 이상 목표' }
+    ]
+  },
+  defect: {
+    title: '공정 불량률',
+    sub: '품질 이슈 상세 · 2026년 6월',
+    color: '#f0b429',
+    stats: [
+      { label: '공정불량률', value: '1,240 PPM', sub: '목표 1,000 PPM' },
+      { label: '전월 대비',  value: '+260 PPM',  sub: '5월 980 PPM' },
+      { label: '주요 라인',  value: 'SMD-L3',    sub: '2,100 PPM 발생' },
+      { label: '5Why 진행',  value: '분석중',     sub: '조치 예정 6/28' }
+    ],
+    chartType: 'line',
+    chartLabel: '공정불량률 추이 (PPM)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [1800,1650,1450,1350,980,1240],
+    target: [1000,1000,1000,1000,1000,1000],
+    table: {
+      head: ['라인','불량률(PPM)','주요 불량','발생일','조치 상태'],
+      rows: [
+        ['SMD-L3','2,100','솔더볼','06-22','조치중'],
+        ['SMD-L1','950','부품 방향','06-15','완료'],
+        ['조립-L2','780','접촉불량','06-10','완료'],
+        ['SMD-L2','620','없음','—','정상'],
+        ['조립-L1','510','없음','—','정상']
+      ]
+    },
+    insights: [
+      { color:'#f75555', text:'SMD-L3 솔더볼 불량(2,100 PPM)이 전체 공정불량률을 끌어올린 주원인' },
+      { color:'#f0b429', text:'5월 980 PPM(역대 최저) → 6월 반등. 구조적 개선 vs 일시적 변동 여부 판단 필요' },
+      { color:'#4f8ef7', text:'SMD-L3 리플로우 온도 프로파일 재조정 예정 (6/28) → 즉시 효과 기대' }
+    ]
+  },
+  claim: {
+    title: '시장 클레임',
+    sub: '고객 불만·AS 현황 · 2026년 6월',
+    color: '#f75555',
+    stats: [
+      { label: '클레임 건수', value: '7건',    sub: '▲ 3건 전월 대비' },
+      { label: '처리 완료',   value: '3건',    sub: '미처리 4건' },
+      { label: '배상 예상액', value: '0.8억',  sub: '협의중 포함' },
+      { label: '클레임율',    value: '0.004%', sub: '출하량 대비' }
+    ],
+    chartType: 'bar',
+    chartLabel: '시장 클레임 발생 추이 (건)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [2,3,4,3,4,5,7],
+    target: [3,3,3,3,3,3,3],
+    table: {
+      head: ['고객사','건수','불량 내용','상태','대책'],
+      rows: [
+        ['A전자','3','접촉불량','대책수립','커넥터 설계변경'],
+        ['자가브랜드','2','충전불량 AS','완료','부품 교체'],
+        ['C사 OEM','1','오동작','조사중','SW 업데이트'],
+        ['기타','1','외관불량','완료','포장 개선']
+      ]
+    },
+    insights: [
+      { color:'#f75555', text:'A전자 접촉불량 클레임 3건 집중 발생 — SMD-L3 솔더볼 불량과 연관 가능성 조사 중' },
+      { color:'#f0b429', text:'6월 클레임 7건은 최근 6개월 최고치. 출하 전 강화 검사 임시 조치 시행' },
+      { color:'#4f8ef7', text:'클레임율 0.004% 수준으로 업계 기준(0.01%) 이내이나 증가 추세 모니터링 필요' }
+    ]
+  },
+  rd: {
+    title: '개발 완료율',
+    sub: 'R&D 프로젝트 현황 · 2026년 6월',
+    color: '#4f8ef7',
+    stats: [
+      { label: '개발 완료율', value: '72.3%',  sub: '21건 완료 / 29건' },
+      { label: '진행 중',     value: '8건',     sub: '일정 준수 6건' },
+      { label: '일정 준수율', value: '84.5%',  sub: '목표 85.0%' },
+      { label: '누적 특허',   value: '143건',   sub: '올해 +18건' }
+    ],
+    chartType: 'bar',
+    chartLabel: '프로젝트 완료 누계 (건)',
+    labels: ['1월','2월','3월','4월','5월','6월'],
+    actual: [9,11,13,15,18,21],
+    target: [10,12,14,16,19,22],
+    table: {
+      head: ['프로젝트','진행률','예정 완료','상태','비고'],
+      rows: [
+        ['X-700 스마트홈 허브','78%','2026-08-31','정상','인증 D-14'],
+        ['무선충전 3.0 모듈','92%','2026-07-15','정상','양산 준비'],
+        ['AI 에너지 관리 IC','45%','2026-11-30','정상','회로 설계 중'],
+        ['초소형 BT 5.3 모듈','100%','완료','완료','출시 완료'],
+        ['산업용 IoT 플랫폼','31%','2026-12-31','지연','일정 재조정']
+      ]
+    },
+    insights: [
+      { color:'#f0b429', text:'산업용 IoT 플랫폼 31% — 핵심 부품 수급 지연으로 일정 재조정 불가피 (2개월 지연 예상)' },
+      { color:'#2ecc8a', text:'무선충전 3.0 모듈 92% 완료 — 7월 양산 전환 예정, 영업부 고객 사전 샘플 배포 준비' },
+      { color:'#4f8ef7', text:'X-700 KC 인증 D-14 — 일정 준수 시 Q3 양산 계획 유지 가능' }
+    ]
+  }
+};
+
+let ddChart = null;
+
+function openDrilldown(key) {
+  const d = DD_DATA[key];
+  if (!d) return;
+
+  // Header
+  document.getElementById('dd-color-bar').style.background = d.color;
+  document.getElementById('dd-title').textContent = d.title;
+  document.getElementById('dd-sub').textContent = d.sub;
+
+  // Stats
+  const statsEl = document.getElementById('dd-stats');
+  statsEl.innerHTML = d.stats.map(s => `
+    <div class="dd-stat">
+      <div class="dd-stat-label">${s.label}</div>
+      <div class="dd-stat-value">${s.value}</div>
+      <div class="dd-stat-sub">${s.sub}</div>
+    </div>`).join('');
+
+  // Chart
+  if (ddChart) { ddChart.destroy(); ddChart = null; }
+  const ctx = document.getElementById('dd-chart').getContext('2d');
+  const isLine = d.chartType === 'line';
+  ddChart = new Chart(ctx, {
+    type: isLine ? 'line' : 'bar',
+    data: {
+      labels: d.labels,
+      datasets: [
+        {
+          label: '실적',
+          data: d.actual,
+          backgroundColor: isLine ? 'transparent' : d.color + 'bb',
+          borderColor: d.color,
+          borderWidth: isLine ? 2.5 : 0,
+          borderRadius: isLine ? 0 : 4,
+          tension: 0.35,
+          pointRadius: isLine ? 4 : 0,
+          pointBackgroundColor: d.color,
+          fill: isLine
+        },
+        {
+          label: '목표',
+          data: d.target,
+          type: 'line',
+          borderColor: '#f0b429',
+          borderDash: [5, 4],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          backgroundColor: 'transparent'
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top' }, title: { display: true, text: d.chartLabel, font: { size: 12 } } },
+      scales: { y: { beginAtZero: false } }
+    }
+  });
+
+  // Table
+  const tbl = d.table;
+  document.getElementById('dd-table').innerHTML = `
+    <table>
+      <thead><tr>${tbl.head.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${tbl.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>`;
+
+  // Insights
+  document.getElementById('dd-insights').innerHTML = d.insights.map(i => `
+    <div class="dd-insight-item">
+      <div class="dd-insight-dot" style="background:${i.color}"></div>
+      <span>${i.text}</span>
+    </div>`).join('');
+
+  // Open
+  document.getElementById('dd-overlay').classList.add('open');
+  document.getElementById('dd-drawer').classList.add('open');
+}
+
+function closeDrilldown() {
+  document.getElementById('dd-overlay').classList.remove('open');
+  document.getElementById('dd-drawer').classList.remove('open');
+}
+</script>
+</body>
+</html>

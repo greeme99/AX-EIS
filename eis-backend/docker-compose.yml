@@ -1,0 +1,28 @@
+# AX-EIS Sprint 4 — 로컬 개발 스택 (DEC-002: 샘플/Seed 데이터)
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: eis
+      POSTGRES_USER: eis
+      POSTGRES_PASSWORD: eis_dev_only   # 개발 전용. 운영 배포 전 반드시 교체
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d   # 01_schema.sql, 02_seed.sql 자동 실행
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build: .
+    depends_on: [postgres, redis]
+    environment:
+      DATABASE_URL: postgres://eis:eis_dev_only@postgres:5432/eis
+      REDIS_URL: redis://redis:6379
+      PORT: 3001
+    ports: ["3001:3001"]
+
+volumes:
+  pgdata:
