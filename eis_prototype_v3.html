@@ -87,7 +87,7 @@
     .nav-item {
       display: flex; align-items: center; gap: 10px;
       padding: 10px 20px; cursor: pointer; transition: background 0.15s;
-      font-size: 13px; color: var(--text2); border-left: 3px solid transparent;
+      font-size: 0.9rem; font-weight: 600; color: var(--text2); border-left: 3px solid transparent;
     }
     .nav-item:hover { background: var(--surface2); color: var(--text); }
     .nav-item.active { background: rgba(79,142,247,0.12); color: var(--primary); border-left-color: var(--primary); font-weight: 600; }
@@ -364,7 +364,8 @@
   </div>
   <div class="header-right">
     <div class="clock" id="clock">2026-06-26 09:00:00</div>
-    <div>⚠️ 알림 <span class="badge" id="alertCount">3</span></div>
+    <div hidden style="display:none">⚠️ 알림 <span class="badge" id="alertCount">3</span></div>
+    <button type="button" class="eis-pres-btn" onclick="openPresentationModal()" title="모니터·TV 연결용 전체화면 프리젠테이션 모드">📺 프리젠테이션</button>
     <div class="theme-toggle" onclick="toggleTheme()" title="다크/라이트 모드 전환">
       <span id="themeLabel">🌙 다크</span>
       <div class="toggle-track"><div class="toggle-thumb"></div></div>
@@ -375,10 +376,14 @@
 
 <!-- ═══════════════════════════════ SIDEBAR ═══════════════════════════════ -->
 <nav class="sidebar">
+  <div class="sidebar-head" style="background:#1b2a57;color:#fff;padding:15px 44px 15px 18px;margin-top:-16px;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">
+    <strong id="eis-sb-title" style="display:block;font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">경영 대시보드</strong>
+    <small style="display:block;font-size:10.5px;color:#93c5fd;margin-top:2px;white-space:nowrap;">3개 그룹 · 11개 메뉴</small>
+  </div>
   <div class="nav-section">
     <div class="nav-label">경영 현황</div>
     <div class="nav-item active" onclick="showPage('dashboard')">
-      <span class="nav-icon">📊</span> 경영 대시보드
+      <span class="nav-icon"><svg class="ax-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> 경영 대시보드
     </div>
     <div class="nav-item" onclick="showPage('sales')">
       <span class="nav-icon">💰</span> 영업 / 매출
@@ -415,6 +420,10 @@
     <div class="nav-item" onclick="showPage('issues')">
       <span class="nav-icon">🗂️</span> 이슈 · 액션 보드
       <span class="nav-badge" id="issueBadge">0</span>
+    </div>
+    <div class="nav-item" onclick="showPage('scenarios')">
+      <span class="nav-icon">📺</span> 시나리오 관리
+      <span class="nav-badge" id="scenarioBadge" style="background:var(--primary)">3</span>
     </div>
   </div>
   <div class="sidebar-footer">
@@ -1132,6 +1141,74 @@
     </div>
   </div>
 
+  <!-- ─────────────────────── PAGE: 시나리오 관리 (안 2) ─────────────────────── -->
+  <div class="page" id="page-scenarios">
+    <div class="dash-header">
+      <div class="dash-header-left">
+        <h1>📺 월보드 · 프리젠테이션 시나리오 관리</h1>
+        <p>모니터·TV 전체화면 순환 재생 시나리오를 생성·수정·삭제하고 10초 간격 또는 사용자 지정 주기로 바로 실행합니다. 재생 중에는 제어 창이 숨겨지며 단축키 [H] 로 팝업·숨김 전환할 수 있습니다.</p>
+      </div>
+      <div class="dash-controls">
+        <button type="button" class="btn btn-outline" onclick="resetDefaultScenarios()">↺ 기본(A·B·C) 초기화</button>
+        <button type="button" class="btn btn-primary" onclick="resetScenarioForm()">+ 새 시나리오 생성</button>
+      </div>
+    </div>
+
+    <div class="eis-scen-mgr-grid">
+      <div class="chart-box">
+        <div class="flex-between" style="margin-bottom:12px;">
+          <div>
+            <div class="chart-title">등록된 Play 시나리오 목록</div>
+            <div class="chart-sub" style="margin-bottom:0;">목록에서 시나리오를 바로 재생하거나 수정·삭제할 수 있습니다.</div>
+          </div>
+        </div>
+        <div id="scen-crud-list" class="eis-scen-grid"></div>
+      </div>
+
+      <div class="chart-box" id="scen-crud-form">
+        <div class="flex-between" style="margin-bottom:12px;">
+          <div>
+            <div class="chart-title" id="scen-form-title">➕ 새 시나리오 생성</div>
+            <div class="chart-sub" style="margin-bottom:0;">포함할 화면과 재생 순서, 전환 주기를 지정한 뒤 저장하세요.</div>
+          </div>
+        </div>
+        <div class="eis-form-grid">
+          <div class="form-row">
+            <label>시나리오 코드 (ID)</label>
+            <input id="scen-id" maxlength="12" placeholder="예: D" />
+          </div>
+          <div class="form-row">
+            <label>전환 간격 (초)</label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="scen-interval" type="number" min="3" max="300" value="10" style="width:90px;" />
+              <button type="button" class="btn btn-outline" style="padding:5px 8px;" onclick="document.getElementById('scen-interval').value=5">5초</button>
+              <button type="button" class="btn btn-outline" style="padding:5px 8px;" onclick="document.getElementById('scen-interval').value=10">10초</button>
+              <button type="button" class="btn btn-outline" style="padding:5px 8px;" onclick="document.getElementById('scen-interval').value=15">15초</button>
+              <button type="button" class="btn btn-outline" style="padding:5px 8px;" onclick="document.getElementById('scen-interval').value=30">30초</button>
+            </div>
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:10px;">
+          <label>시나리오 명칭 및 용도</label>
+          <input id="scen-name" maxlength="60" placeholder="예: 시나리오 D · 품질·생산 주간 집중 관제" />
+        </div>
+        <div class="form-row" style="margin-top:12px;">
+          <label>사용 가능한 대시보드 화면 (클릭해 추가)</label>
+          <div id="scen-avail-pages" class="eis-page-pool"></div>
+        </div>
+        <div class="form-row" style="margin-top:12px;">
+          <label>선택된 재생 순서 (<span id="scen-sel-count">0</span>개 화면)</label>
+          <div id="scen-selected-list" class="eis-selected-list"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="resetScenarioForm()">입력 초기화</button>
+          <button type="button" class="btn btn-outline" onclick="saveScenarioForm(false)">💾 시나리오 저장</button>
+          <button type="button" class="btn btn-primary" onclick="saveScenarioForm(true)">▶ 저장 후 즉시 재생</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </main>
 
 <!-- ═══════════════════════════════ ISSUE MODAL (v2) ═══════════════════════════════ -->
@@ -1196,7 +1273,19 @@ function showPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + id).classList.add('active');
-  event.currentTarget.classList.add('active');
+  const targetNav = (typeof event !== 'undefined' && event?.currentTarget?.classList?.contains('nav-item'))
+    ? event.currentTarget
+    : [...document.querySelectorAll('.nav-item')].find(n => (n.getAttribute('onclick') || '').includes("'" + id + "'"));
+  if (targetNav) {
+    targetNav.classList.add('active');
+    const sbTitle = document.getElementById('eis-sb-title');
+    if (sbTitle) {
+      const clone = targetNav.cloneNode(true);
+      clone.querySelectorAll('.nav-icon,.nav-badge').forEach(el => el.remove());
+      const label = clone.textContent.replace(/\s+/g, ' ').trim();
+      if (label) sbTitle.textContent = label;
+    }
+  }
   // Re-draw charts if needed
   if (id === 'dashboard') initDashboardCharts();
   if (id === 'sales')     initSalesCharts();
@@ -1204,6 +1293,7 @@ function showPage(id) {
   if (id === 'quality')   initQualityCharts();
   if (id === 'production') initProductionCharts();
   if (id === 'issues')    renderIssueBoard();
+  if (id === 'scenarios') renderScenarioManager();
 }
 
 /* ══════════════════════════════════════════════
@@ -1790,9 +1880,11 @@ function toggleTheme() {
   }
 }
 
-// 페이지 로드 시 저장된 테마 복원
+// 페이지 로드 시 저장된 테마 복원 (공통 ax_theme 쿠키 최우선)
 (function() {
-  const saved = localStorage.getItem('eis-theme');
+  const hit = document.cookie.split('; ').find((c) => c.startsWith('ax_theme='));
+  const cookieTheme = hit ? decodeURIComponent(hit.slice('ax_theme='.length)) : null;
+  const saved = cookieTheme || localStorage.getItem('eis-theme');
   if (saved === 'light') {
     document.body.classList.add('light');
     document.getElementById('themeLabel').textContent = '☀️ 라이트';
@@ -2320,6 +2412,603 @@ function closeDrilldown() {
   document.getElementById('dd-overlay').classList.remove('open');
   document.getElementById('dd-drawer').classList.remove('open');
 }
+
+/* ── 공통 공지·알람(STD-UI-09) 연동 ── */
+window.AX_NOTIFICATIONS = [
+  { id: 'eis-alert-1', kind: 'alarm', tag: '긴급', title: '[EIS] 품질 부적합률 임계치 초과 경보', desc: 'Line-2 공정 불량률이 목표치(0.8%)를 초과했습니다.', time: '10분 전', eisPage: 'alerts' },
+  { id: 'eis-alert-2', kind: 'alarm', tag: '알람', title: '[EIS] 핵심 원자재 안전재고 주의', desc: 'MLCC·전력반도체 리드타임 증가로 재고 일수 5일 미만입니다.', time: '32분 전', eisPage: 'alerts' },
+  { id: 'eis-alert-3', kind: 'alarm', tag: '경영', title: '[EIS] 6월 누적 매출 목표 104.2% 달성 추세', desc: '주간 경영 브리핑 및 매출 상세 현황을 확인하세요.', time: '1시간 전', eisPage: 'alerts' },
+];
 </script>
+
+<style>
+  .eis-pres-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(79,142,247,0.45);
+    background: rgba(79,142,247,0.16); color: var(--text); font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .eis-pres-btn:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+  body.eis-presentation-mode header,
+  body.eis-presentation-mode nav.sidebar,
+  body.eis-presentation-mode .ax-recent-bar { display: none !important; }
+  body.eis-presentation-mode main.main {
+    margin: 0 !important; padding: 24px 30px !important; min-height: 100vh !important; width: 100% !important;
+  }
+  #eis-pres-modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.62); z-index: 2147483150;
+    align-items: center; justify-content: center; backdrop-filter: blur(3px);
+  }
+  #eis-pres-modal.open { display: flex; }
+  .eis-pres-dialog {
+    width: 640px; max-width: 94vw; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+  }
+  .eis-pres-dialog h3 { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+  .eis-pres-dialog p.sub { font-size: 12.5px; color: var(--text2); margin-bottom: 16px; }
+  .eis-scen-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 16px; }
+  .eis-scen-card {
+    border: 1px solid var(--border); background: var(--surface2); border-radius: 10px;
+    padding: 13px 15px; cursor: pointer; text-align: left; color: inherit; transition: all 0.15s;
+  }
+  .eis-scen-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+  .eis-scen-card.active { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(79,142,247,0.3); }
+  .eis-scen-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+  .eis-scen-top strong { font-size: 13.5px; color: var(--text); }
+  .eis-scen-top span { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(79,142,247,0.18); color: var(--primary); }
+  .eis-scen-flow { font-size: 12px; color: var(--text2); line-height: 1.5; }
+  .eis-pres-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  #eis-pres-hud {
+    display: none; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2147483160;
+    background: rgba(17,27,61,0.94); color: #e2e6f0; border: 1px solid rgba(79,142,247,0.45);
+    border-radius: 12px; padding: 10px 14px; box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+    min-width: 580px; max-width: 95vw; backdrop-filter: blur(8px);
+  }
+  body.eis-presentation-mode #eis-pres-hud { display: none; }
+  body.eis-presentation-mode #eis-pres-hud.hud-visible { display: block; }
+  #eis-pres-toast {
+    display: none; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2147483155;
+    background: rgba(17,27,61,0.88); color: #e2e6f0; border: 1px solid rgba(79,142,247,0.35);
+    border-radius: 999px; padding: 7px 16px; font-size: 12px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35); backdrop-filter: blur(6px); pointer-events: none;
+  }
+  #eis-pres-toast.show { display: block; }
+  .eis-hud-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .eis-hud-info { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+  .eis-hud-badge { padding: 2px 8px; border-radius: 999px; background: #1976d2; color: #fff; font-size: 11px; }
+  .eis-hud-btns { display: flex; align-items: center; gap: 5px; }
+  .eis-hud-btns button {
+    border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #e2e6f0;
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .eis-hud-btns button:hover { background: #1976d2; border-color: #1976d2; color: #fff; }
+  .eis-hud-btns button.on { background: #4f8ef7; border-color: #4f8ef7; color: #fff; }
+  .eis-hud-btns button.stop { background: rgba(247,85,85,0.22); border-color: rgba(247,85,85,0.5); color: #fca5a5; }
+  .eis-hud-progress { height: 3px; margin-top: 8px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .eis-hud-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#4f8ef7,#2ecc8a); transition: width 0.9s linear; }
+  .eis-scen-mgr-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 1080px) { .eis-scen-mgr-grid { grid-template-columns: 1fr; } }
+  .eis-form-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+  .eis-page-pool { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .eis-pool-btn {
+    border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+    border-radius: 6px; padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .eis-pool-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .eis-pool-btn.picked { border-color: var(--primary); background: rgba(79,142,247,0.18); color: var(--primary); }
+  .eis-selected-list {
+    margin-top: 6px; display: flex; flex-direction: column; gap: 6px;
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px; min-height: 76px; background: var(--bg);
+  }
+  .eis-sel-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); font-size: 12px;
+  }
+  .eis-sel-btns { display: flex; gap: 4px; }
+  .eis-sel-btns button {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text2);
+    border-radius: 4px; padding: 2px 7px; font-size: 11px; cursor: pointer;
+  }
+  .eis-sel-btns button:hover { border-color: var(--primary); color: var(--text); }
+  .eis-scen-card-item {
+    border: 1px solid var(--border); background: var(--surface2); border-radius: 10px; padding: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .eis-scen-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .eis-scen-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .eis-scen-item-actions button {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    border-radius: 6px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .eis-scen-item-actions button.play { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .eis-scen-item-actions button.del:hover { border-color: var(--danger); color: var(--danger); }
+  #scen-crud-form input {
+    width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 12.5px;
+  }
+  #scen-crud-form .form-row label { display: block; font-size: 11.5px; font-weight: 700; color: var(--text2); margin-bottom: 5px; }
+</style>
+
+<div id="eis-pres-modal" role="dialog" aria-modal="true" aria-label="프리젠테이션 모드 시나리오 선택">
+  <div class="eis-pres-dialog">
+    <h3>📺 TV · 모니터 전체화면 프리젠테이션 모드</h3>
+    <p class="sub">재생할 대시보드 시나리오를 선택하면 전체화면으로 전환되며 설정된 간격(기본 10초)으로 화면이 자동 순환됩니다. 재생 중 제어·설명 창은 숨겨지며 단축키 [H] 로 팝업할 수 있습니다.</p>
+    <div class="eis-scen-grid" id="eis-scen-list"></div>
+    <div class="eis-pres-actions" style="justify-content:space-between;">
+      <button type="button" class="btn btn-outline" onclick="closePresentationModal();showPage('scenarios');">⚙️ 시나리오 생성·수정·삭제</button>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-outline" onclick="closePresentationModal()">닫기</button>
+        <button type="button" class="btn btn-primary" onclick="startPresentation(presState.selected)">전체화면 시작 ▶</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="eis-pres-toast" aria-live="polite"></div>
+<div id="eis-pres-hud" aria-label="프리젠테이션 제어 바">
+  <div class="eis-hud-row">
+    <div class="eis-hud-info">
+      <span class="eis-hud-badge" id="eis-hud-scen">시나리오 A</span>
+      <span id="eis-hud-title">경영 대시보드</span>
+      <span id="eis-hud-step" style="color:#93c5fd">(1/4)</span>
+      <span id="eis-hud-timer" style="color:#2ecc8a">10s</span>
+    </div>
+    <div class="eis-hud-btns" id="eis-hud-btns"></div>
+  </div>
+  <div class="eis-hud-progress"><div class="eis-hud-fill" id="eis-hud-fill"></div></div>
+</div>
+
+<script>
+const SCEN_STORAGE_KEY = 'eis_pres_scenarios_v1';
+const EIS_AVAILABLE_PAGES = [
+  { id: 'dashboard', label: '경영 대시보드' },
+  { id: 'sales', label: '영업 / 매출' },
+  { id: 'scm', label: 'SCM 종합' },
+  { id: 'production', label: '생산 · 출하' },
+  { id: 'quality', label: '품질 (QMS)' },
+  { id: 'rd', label: 'R&D / 기술' },
+  { id: 'weekly', label: '주간회의 요약' },
+  { id: 'reports', label: '정기 보고' },
+  { id: 'alerts', label: '알림 · 이슈' },
+  { id: 'issues', label: '이슈 · 액션 보드' },
+];
+const DEFAULT_SCENARIOS = {
+  A: {
+    name: '시나리오 A · 임원 종합 브리핑 (집무실/회의실 TV)',
+    short: '시나리오 A',
+    intervalSec: 10,
+    slides: [
+      { id: 'dashboard', label: '경영 대시보드' },
+      { id: 'sales', label: '영업 / 매출' },
+      { id: 'weekly', label: '주간회의 요약' },
+      { id: 'reports', label: '정기 보고' },
+    ],
+  },
+  B: {
+    name: '시나리오 B · 생산·SCM·품질 현장 관제 (공장 상황실)',
+    short: '시나리오 B',
+    intervalSec: 10,
+    slides: [
+      { id: 'production', label: '생산 · 출하' },
+      { id: 'scm', label: 'SCM 종합' },
+      { id: 'quality', label: '품질 (QMS)' },
+      { id: 'alerts', label: '알림 · 이슈' },
+    ],
+  },
+  C: {
+    name: '시나리오 C · 전사 Value Chain + R&D Full-Cycle (로비/PMO)',
+    short: '시나리오 C',
+    intervalSec: 10,
+    slides: [
+      { id: 'dashboard', label: '경영 대시보드' },
+      { id: 'sales', label: '영업 / 매출' },
+      { id: 'scm', label: 'SCM 종합' },
+      { id: 'production', label: '생산 · 출하' },
+      { id: 'quality', label: '품질 (QMS)' },
+      { id: 'rd', label: 'R&D / 기술' },
+      { id: 'issues', label: '이슈 · 액션 보드' },
+    ],
+  },
+};
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function loadScenarios() {
+  try {
+    const raw = localStorage.getItem(SCEN_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
+    }
+  } catch {}
+  return JSON.parse(JSON.stringify(DEFAULT_SCENARIOS));
+}
+
+function saveScenarios(map) {
+  localStorage.setItem(SCEN_STORAGE_KEY, JSON.stringify(map));
+  updateScenarioBadge();
+}
+
+let PRES_SCENARIOS = loadScenarios();
+let builderState = { editingKey: null, slides: ['dashboard', 'sales', 'production', 'quality'] };
+
+function updateScenarioBadge() {
+  const b = document.getElementById('scenarioBadge');
+  if (b) b.textContent = String(Object.keys(PRES_SCENARIOS).length);
+}
+updateScenarioBadge();
+
+const presState = {
+  active: false,
+  paused: false,
+  selected: Object.keys(PRES_SCENARIOS)[0] || 'A',
+  index: 0,
+  leftSec: 10,
+  timer: null,
+  enteredFs: false,
+  hudVisible: false,
+  toastTimer: null,
+};
+
+function renderScenarioModal() {
+  PRES_SCENARIOS = loadScenarios();
+  if (!PRES_SCENARIOS[presState.selected]) presState.selected = Object.keys(PRES_SCENARIOS)[0];
+  const box = document.getElementById('eis-scen-list');
+  if (!box) return;
+  box.innerHTML = Object.entries(PRES_SCENARIOS).map(([key, sc]) => {
+    const sec = Number(sc.intervalSec) || 10;
+    return `<button type="button" class="eis-scen-card${presState.selected === key ? ' active' : ''}" onclick="presState.selected='${escHtml(key)}';renderScenarioModal()">
+      <div class="eis-scen-top">
+        <strong>${escHtml(sc.name)}</strong>
+        <span>${sc.slides.length}개 화면 · ${sec}초 간격</span>
+      </div>
+      <div class="eis-scen-flow">${sc.slides.map(s => escHtml(s.label)).join(' → ')}</div>
+    </button>`;
+  }).join('');
+}
+
+function renderScenarioManager() {
+  PRES_SCENARIOS = loadScenarios();
+  updateScenarioBadge();
+  const listEl = document.getElementById('scen-crud-list');
+  if (listEl) {
+    listEl.innerHTML = Object.entries(PRES_SCENARIOS).map(([key, sc]) => {
+      const sec = Number(sc.intervalSec) || 10;
+      return `<div class="eis-scen-card-item">
+        <div class="eis-scen-item-head">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill-b status-pill">${escHtml(sc.short || key)}</span>
+            <strong style="font-size:13.5px;">${escHtml(sc.name)}</strong>
+          </div>
+          <span class="tag">${sc.slides.length}개 화면 · ${sec}초 간격</span>
+        </div>
+        <div class="eis-scen-flow">${sc.slides.map((s, idx) => `${idx + 1}. ${escHtml(s.label)}`).join(' → ')}</div>
+        <div class="eis-scen-item-actions">
+          <button type="button" class="play" onclick="startPresentation('${escHtml(key)}')">▶ 전체화면 재생</button>
+          <button type="button" onclick="editScenarioForm('${escHtml(key)}')">✏️ 수정</button>
+          <button type="button" class="del" onclick="deleteScenario('${escHtml(key)}')">🗑️ 삭제</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  renderScenarioBuilderSlides();
+}
+
+function nextScenarioCode() {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (let i = 0; i < letters.length; i++) {
+    if (!PRES_SCENARIOS[letters[i]]) return letters[i];
+  }
+  return 'S' + (Object.keys(PRES_SCENARIOS).length + 1);
+}
+
+function resetScenarioForm() {
+  builderState.editingKey = null;
+  builderState.slides = ['dashboard', 'sales', 'production', 'quality'];
+  const idInput = document.getElementById('scen-id');
+  const nameInput = document.getElementById('scen-name');
+  const intInput = document.getElementById('scen-interval');
+  const titleEl = document.getElementById('scen-form-title');
+  if (idInput) { idInput.value = nextScenarioCode(); idInput.readOnly = false; }
+  if (nameInput) nameInput.value = '';
+  if (intInput) intInput.value = '10';
+  if (titleEl) titleEl.textContent = '➕ 새 시나리오 생성';
+  renderScenarioBuilderSlides();
+}
+
+function editScenarioForm(key) {
+  const sc = PRES_SCENARIOS[key];
+  if (!sc) return;
+  builderState.editingKey = key;
+  builderState.slides = sc.slides.map(s => s.id);
+  const idInput = document.getElementById('scen-id');
+  const nameInput = document.getElementById('scen-name');
+  const intInput = document.getElementById('scen-interval');
+  const titleEl = document.getElementById('scen-form-title');
+  if (idInput) { idInput.value = key; idInput.readOnly = true; }
+  if (nameInput) nameInput.value = sc.name;
+  if (intInput) intInput.value = String(Number(sc.intervalSec) || 10);
+  if (titleEl) titleEl.textContent = `✏️ 시나리오 ${key} 수정`;
+  renderScenarioBuilderSlides();
+}
+
+function toggleBuilderSlide(pageId) {
+  if (builderState.slides.includes(pageId)) {
+    builderState.slides = builderState.slides.filter(id => id !== pageId);
+  } else {
+    builderState.slides.push(pageId);
+  }
+  renderScenarioBuilderSlides();
+}
+
+function moveBuilderSlide(index, delta) {
+  const nextIdx = index + delta;
+  if (nextIdx < 0 || nextIdx >= builderState.slides.length) return;
+  const arr = [...builderState.slides];
+  [arr[index], arr[nextIdx]] = [arr[nextIdx], arr[index]];
+  builderState.slides = arr;
+  renderScenarioBuilderSlides();
+}
+
+function removeBuilderSlide(index) {
+  builderState.slides.splice(index, 1);
+  renderScenarioBuilderSlides();
+}
+
+function renderScenarioBuilderSlides() {
+  const pool = document.getElementById('scen-avail-pages');
+  const sel = document.getElementById('scen-selected-list');
+  const cnt = document.getElementById('scen-sel-count');
+  if (!pool || !sel) return;
+  pool.innerHTML = EIS_AVAILABLE_PAGES.map(p => {
+    const picked = builderState.slides.includes(p.id);
+    return `<button type="button" class="eis-pool-btn${picked ? ' picked' : ''}" onclick="toggleBuilderSlide('${p.id}')">${picked ? '✓ ' : '+ '}${escHtml(p.label)}</button>`;
+  }).join('');
+  if (cnt) cnt.textContent = String(builderState.slides.length);
+  if (!builderState.slides.length) {
+    sel.innerHTML = '<div style="padding:18px;text-align:center;color:var(--text2);font-size:12px;">위 목록에서 최소 1개 이상의 화면을 선택하세요.</div>';
+    return;
+  }
+  sel.innerHTML = builderState.slides.map((id, idx) => {
+    const page = EIS_AVAILABLE_PAGES.find(p => p.id === id) || { id, label: id };
+    return `<div class="eis-sel-row">
+      <span><strong>${idx + 1}.</strong> ${escHtml(page.label)} <small style="color:var(--text2)">(${escHtml(id)})</small></span>
+      <div class="eis-sel-btns">
+        <button type="button" onclick="moveBuilderSlide(${idx},-1)" title="위로">▲</button>
+        <button type="button" onclick="moveBuilderSlide(${idx},1)" title="아래로">▼</button>
+        <button type="button" onclick="removeBuilderSlide(${idx})" title="제거">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function saveScenarioForm(playAfter) {
+  const rawId = document.getElementById('scen-id').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const key = builderState.editingKey || rawId || nextScenarioCode();
+  const name = document.getElementById('scen-name').value.trim() || `시나리오 ${key} · 사용자 정의 월보드`;
+  const intervalRaw = Number.parseInt(document.getElementById('scen-interval').value, 10);
+  const intervalSec = Number.isFinite(intervalRaw) ? Math.min(300, Math.max(3, intervalRaw)) : 10;
+  if (!builderState.slides.length) {
+    alert('시나리오에 포함할 화면을 최소 1개 선택하세요.');
+    return;
+  }
+  const slides = builderState.slides.map(id => EIS_AVAILABLE_PAGES.find(p => p.id === id) || { id, label: id });
+  PRES_SCENARIOS[key] = {
+    name,
+    short: `시나리오 ${key}`,
+    intervalSec,
+    slides,
+  };
+  saveScenarios(PRES_SCENARIOS);
+  presState.selected = key;
+  renderScenarioManager();
+  if (playAfter) startPresentation(key);
+  else resetScenarioForm();
+}
+
+function deleteScenario(key) {
+  const keys = Object.keys(PRES_SCENARIOS);
+  if (keys.length <= 1) {
+    alert('최소 1개 이상의 시나리오는 유지되어야 합니다.');
+    return;
+  }
+  if (!confirm(`시나리오 ${key} (${PRES_SCENARIOS[key]?.name || ''}) 를 삭제할까요?`)) return;
+  delete PRES_SCENARIOS[key];
+  saveScenarios(PRES_SCENARIOS);
+  if (builderState.editingKey === key) resetScenarioForm();
+  if (presState.selected === key) presState.selected = Object.keys(PRES_SCENARIOS)[0];
+  renderScenarioManager();
+}
+
+function resetDefaultScenarios() {
+  if (!confirm('기본 제공 시나리오 A·B·C(10초 간격)로 초기화할까요?')) return;
+  PRES_SCENARIOS = JSON.parse(JSON.stringify(DEFAULT_SCENARIOS));
+  saveScenarios(PRES_SCENARIOS);
+  presState.selected = 'A';
+  resetScenarioForm();
+  renderScenarioManager();
+}
+
+function openPresentationModal() {
+  renderScenarioModal();
+  document.getElementById('eis-pres-modal')?.classList.add('open');
+}
+
+function closePresentationModal() {
+  document.getElementById('eis-pres-modal')?.classList.remove('open');
+}
+
+function showPresToast(msg) {
+  const toast = document.getElementById('eis-pres-toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(presState.toastTimer);
+  presState.toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+function setPresHudVisible(visible) {
+  presState.hudVisible = Boolean(visible);
+  const hud = document.getElementById('eis-pres-hud');
+  if (hud) hud.classList.toggle('hud-visible', presState.hudVisible);
+}
+
+function togglePresHud(force) {
+  if (!presState.active) return;
+  const next = typeof force === 'boolean' ? force : !presState.hudVisible;
+  setPresHudVisible(next);
+  if (next) {
+    clearTimeout(presState.toastTimer);
+    document.getElementById('eis-pres-toast')?.classList.remove('show');
+  }
+}
+
+function renderHudButtons() {
+  const box = document.getElementById('eis-hud-btns');
+  if (!box) return;
+  const scenBtns = Object.entries(PRES_SCENARIOS).map(([key]) =>
+    `<button type="button" data-scen="${escHtml(key)}" onclick="switchPresScenario('${escHtml(key)}')">${escHtml(key)}</button>`
+  ).join('');
+  box.innerHTML = `${scenBtns}
+    <button type="button" onclick="prevPresSlide()">◀ 이전</button>
+    <button type="button" id="eis-hud-pause" onclick="togglePresPause()">⏸ 일시정지</button>
+    <button type="button" onclick="nextPresSlide()">다음 ▶</button>
+    <button type="button" onclick="togglePresHud(false)" title="제어 창 숨기기 (단축키 H)">숨기기 (H)</button>
+    <button type="button" class="stop" onclick="stopPresentation()">✕ 종료</button>`;
+}
+
+function updatePresHud() {
+  const sc = PRES_SCENARIOS[presState.selected];
+  if (!sc) return;
+  const totalSec = Number(sc.intervalSec) || 10;
+  const slide = sc.slides[presState.index];
+  document.getElementById('eis-hud-scen').textContent = sc.short || `시나리오 ${presState.selected}`;
+  document.getElementById('eis-hud-title').textContent = slide.label;
+  document.getElementById('eis-hud-step').textContent = `(${presState.index + 1}/${sc.slides.length})`;
+  document.getElementById('eis-hud-timer').textContent = presState.paused ? '정지됨' : `${presState.leftSec}s`;
+  const pauseBtn = document.getElementById('eis-hud-pause');
+  if (pauseBtn) pauseBtn.textContent = presState.paused ? '▶ 재개' : '⏸ 일시정지';
+  document.getElementById('eis-hud-fill').style.width = `${(presState.leftSec / totalSec) * 100}%`;
+  document.querySelectorAll('#eis-hud-btns [data-scen]').forEach(b => b.classList.toggle('on', b.dataset.scen === presState.selected));
+}
+
+function applyPresSlide() {
+  const sc = PRES_SCENARIOS[presState.selected];
+  if (!sc || !sc.slides.length) return;
+  const totalSec = Number(sc.intervalSec) || 10;
+  const slide = sc.slides[presState.index];
+  showPage(slide.id);
+  presState.leftSec = totalSec;
+  updatePresHud();
+}
+
+function startPresentation(key) {
+  closePresentationModal();
+  PRES_SCENARIOS = loadScenarios();
+  const firstKey = Object.keys(PRES_SCENARIOS)[0];
+  presState.selected = PRES_SCENARIOS[key] ? key : firstKey;
+  presState.index = 0;
+  presState.paused = false;
+  presState.active = true;
+  document.body.classList.add('eis-presentation-mode');
+  setPresHudVisible(false);
+  renderHudButtons();
+  const scName = PRES_SCENARIOS[presState.selected]?.short || presState.selected;
+  showPresToast(`${scName} 전체화면 재생 시작 · 제어 창 [H] · 일시정지 [Space] · 종료 [ESC]`);
+  if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen().then(() => { presState.enteredFs = true; }).catch(() => { presState.enteredFs = false; });
+  }
+  applyPresSlide();
+  clearInterval(presState.timer);
+  presState.timer = setInterval(() => {
+    if (!presState.active || presState.paused) return;
+    presState.leftSec -= 1;
+    if (presState.leftSec <= 0) {
+      const len = PRES_SCENARIOS[presState.selected].slides.length;
+      presState.index = (presState.index + 1) % len;
+      applyPresSlide();
+    } else {
+      updatePresHud();
+    }
+  }, 1000);
+}
+
+function switchPresScenario(key) {
+  if (!PRES_SCENARIOS[key]) return;
+  presState.selected = key;
+  presState.index = 0;
+  applyPresSlide();
+}
+
+function nextPresSlide() {
+  const len = PRES_SCENARIOS[presState.selected].slides.length;
+  presState.index = (presState.index + 1) % len;
+  applyPresSlide();
+}
+
+function prevPresSlide() {
+  const len = PRES_SCENARIOS[presState.selected].slides.length;
+  presState.index = (presState.index - 1 + len) % len;
+  applyPresSlide();
+}
+
+function togglePresPause() {
+  presState.paused = !presState.paused;
+  updatePresHud();
+}
+
+function stopPresentation() {
+  presState.active = false;
+  clearInterval(presState.timer);
+  presState.timer = null;
+  setPresHudVisible(false);
+  clearTimeout(presState.toastTimer);
+  document.getElementById('eis-pres-toast')?.classList.remove('show');
+  document.body.classList.remove('eis-presentation-mode');
+  if (presState.enteredFs && document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+  presState.enteredFs = false;
+}
+
+resetScenarioForm();
+renderScenarioManager();
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && presState.active && presState.enteredFs) {
+    stopPresentation();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closePresentationModal();
+    if (presState.active) stopPresentation();
+    return;
+  }
+  if (!presState.active) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'h' || k === 'H' || k === 'ㅗ' || k === '?' || k === '/' || k === 'F1') {
+    e.preventDefault();
+    togglePresHud();
+  } else if (k === ' ' || e.code === 'Space') {
+    e.preventDefault();
+    togglePresPause();
+    togglePresHud(true);
+  } else if (k === 'ArrowRight') {
+    e.preventDefault();
+    nextPresSlide();
+  } else if (k === 'ArrowLeft') {
+    e.preventDefault();
+    prevPresSlide();
+  }
+});
+</script>
+<script src="http://localhost:3010/ax-common.js?v=8" defer></script>
 </body>
 </html>
