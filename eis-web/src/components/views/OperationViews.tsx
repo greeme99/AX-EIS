@@ -69,19 +69,31 @@ function MetricCard({
 /* ── 1. 영업 / 매출 관제 (SCR-008) ── */
 export function SalesView({
   execData,
+  execTrends,
+  scmTrends,
   master,
   defs,
+  canWriteIssues = true,
   onOpenDrilldown,
   onOpenIssueModal,
 }: {
   execData: ExecSummary | null;
+  execTrends: ExecSummary[];
+  scmTrends: ScmSummary[];
   master: MasterSummary | null;
   defs: KpiDefinition[];
+  canWriteIssues?: boolean;
   onOpenDrilldown: (key: string) => void;
   onOpenIssueModal: (d: IssueTrigger) => void;
 }) {
   const salesEok = Number(execData?.sales_amt ?? 19_400_000_000) / 1e8;
   const orderEok = Number(execData?.order_amt ?? 22_800_000_000) / 1e8;
+  const salesLabels = execTrends.length
+    ? execTrends.map((e) => `${formatKstDate(e.report_date).slice(5, 7)}월`)
+    : [...TREND_MONTHS];
+  const orderVarianceSeries = scmTrends.length
+    ? scmTrends.map((s) => Number(s.order_variance))
+    : [8.2, 6.4, 11.5, 5.1, 14.3, 15.0];
   const customers = master?.customers ?? [];
   const custRows = [
     { name: customers[0]?.customer_name ?? '한빛전자', channel: 'OEM', order: 68.0, ship: 57.8, rate: 85.0, gap: -15.0, sev: 'warn' as const },
@@ -100,8 +112,9 @@ export function SalesView({
         </div>
         <button
           type="button"
+          disabled={!canWriteIssues}
           onClick={() => onOpenIssueModal({ module: '영업', title: '영업/수주 편차 및 마진 점검 이슈', kpiId: 'KPI-001', priority: 'mid' })}
-          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer"
+          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           + 영업 이슈 등록
         </button>
@@ -134,8 +147,8 @@ export function SalesView({
           <h2 className="text-sm font-bold mb-1">수요예측 vs 실제 수주 편차율</h2>
           <p className="text-[11px] text-[var(--ax-muted)] mb-2">10% 초과 시 빨간색 경보 (KPI-013)</p>
           <TrendBarLineChart
-            labels={[...TREND_MONTHS]}
-            primary={[8.2, 6.4, 11.5, 5.1, 14.3, 15.0]}
+            labels={salesLabels}
+            primary={orderVarianceSeries}
             primaryLabel="수주 편차율"
             primaryType="bar"
             primaryColor="#4f8ef7"
@@ -182,6 +195,7 @@ export function SalesView({
                   <td className="py-2 text-right">
                     <button
                       type="button"
+                      disabled={!canWriteIssues}
                       onClick={() =>
                         onOpenIssueModal({
                           module: '영업',
@@ -190,7 +204,7 @@ export function SalesView({
                           priority: c.sev === 'warn' ? 'high' : 'low',
                         })
                       }
-                      className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] hover:border-[#1976d2] cursor-pointer"
+                      className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] hover:border-[#1976d2] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       이슈
                     </button>
@@ -208,17 +222,27 @@ export function SalesView({
 /* ── 2. SCM 종합 관제 (SCR-002) ── */
 export function ScmView({
   scmData,
+  scmTrends,
   master,
   defs,
+  canWriteIssues = true,
   onOpenDrilldown,
   onOpenIssueModal,
 }: {
   scmData: ScmSummary | null;
+  scmTrends: ScmSummary[];
   master: MasterSummary | null;
   defs: KpiDefinition[];
+  canWriteIssues?: boolean;
   onOpenDrilldown: (key: string) => void;
   onOpenIssueModal: (d: IssueTrigger) => void;
 }) {
+  const scmLabels = scmTrends.length
+    ? scmTrends.map((s) => `${formatKstDate(s.report_date).slice(5, 7)}월`)
+    : [...TREND_MONTHS];
+  const forecastSeries = scmTrends.length
+    ? scmTrends.map((s) => Number(s.forecast_accuracy))
+    : [84.5, 85.8, 86.4, 88.0, 88.6, 89.2];
   const products = master?.products ?? [];
   const itemRows = [
     { code: products[0]?.product_code ?? 'PRD-E2E-001', name: products[0]?.product_name ?? '스마트 제어모듈 A1', plan: 50000, actual: 48200, due: '2026-12-26', risk: '주의' },
@@ -236,8 +260,9 @@ export function ScmView({
         </div>
         <button
           type="button"
+          disabled={!canWriteIssues}
           onClick={() => onOpenIssueModal({ module: 'SCM', title: 'SCM 공급 리스크 및 MPS 재조정 이슈', kpiId: 'KPI-016', priority: 'high' })}
-          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer"
+          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           + SCM 이슈 등록
         </button>
@@ -254,17 +279,17 @@ export function ScmView({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
-          <h2 className="text-sm font-bold mb-1">MPS 계획 vs 실생산 추이 (천개)</h2>
-          <p className="text-[11px] text-[var(--ax-muted)] mb-2">월별 생산계획 대비 실적 달성</p>
+          <h2 className="text-sm font-bold mb-1">수요예측 정확도 추이 (%)</h2>
+          <p className="text-[11px] text-[var(--ax-muted)] mb-2">fact_scm_kpi 월별 실데이터 (목표 ≥85%)</p>
           <TrendBarLineChart
-            labels={[...TREND_MONTHS]}
-            primary={[118, 116, 124, 129, 126, 127.8]}
-            primaryLabel="실생산"
-            primaryType="bar"
+            labels={scmLabels}
+            primary={forecastSeries}
+            primaryLabel="수요예측 정확도"
+            primaryType="line"
             primaryColor="#2ecc8a"
-            secondary={[120, 118, 125, 130, 128, 132]}
-            secondaryLabel="MPS 계획"
-            unit="천개"
+            warnLine={85}
+            dangerLine={75}
+            unit="%"
           />
         </div>
 
@@ -319,8 +344,9 @@ export function ScmView({
                     <td className="py-2 text-right">
                       <button
                         type="button"
+                        disabled={!canWriteIssues}
                         onClick={() => onOpenIssueModal({ module: 'SCM', title: `[SCM] ${it.name}(${it.code}) 납기 리스크 대응`, kpiId: 'KPI-016', priority: it.risk === '지연위험' ? 'high' : 'mid' })}
-                        className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] cursor-pointer"
+                        className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         이슈
                       </button>
@@ -342,6 +368,7 @@ export function ProductionView({
   plantCode,
   onChangePlant,
   defs,
+  canWriteIssues = true,
   onOpenDrilldown,
   onOpenIssueModal,
 }: {
@@ -349,6 +376,7 @@ export function ProductionView({
   plantCode: '' | 'P01' | 'P02';
   onChangePlant: (p: '' | 'P01' | 'P02') => void;
   defs: KpiDefinition[];
+  canWriteIssues?: boolean;
   onOpenDrilldown: (key: string) => void;
   onOpenIssueModal: (d: IssueTrigger) => void;
 }) {
@@ -405,8 +433,9 @@ export function ProductionView({
           </select>
           <button
             type="button"
+            disabled={!canWriteIssues}
             onClick={() => onOpenIssueModal({ module: '생산·출하', title: '생산/지연오더 개선 조치', kpiId: 'KPI-020', priority: 'high' })}
-            className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white font-bold cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             + 이슈 등록
           </button>
@@ -507,8 +536,9 @@ export function ProductionView({
                   <td className="py-2 text-right">
                     <button
                       type="button"
+                      disabled={!canWriteIssues}
                       onClick={() => onOpenIssueModal({ module: '생산·출하', title: `${o.no} ${o.cust} 납기 지연(${o.days}일) 대응`, kpiId: 'KPI-020', priority: 'high' })}
-                      className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] cursor-pointer"
+                      className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       이슈
                     </button>
@@ -526,12 +556,16 @@ export function ProductionView({
 /* ── 4. 품질 관제 QMS (SCR-004) ── */
 export function QualityView({
   qualData,
+  qualTrends,
   defs,
+  canWriteIssues = true,
   onOpenDrilldown,
   onOpenIssueModal,
 }: {
   qualData: QualityPoint[];
+  qualTrends: QualityPoint[];
   defs: KpiDefinition[];
+  canWriteIssues?: boolean;
   onOpenDrilldown: (key: string) => void;
   onOpenIssueModal: (d: IssueTrigger) => void;
 }) {
@@ -541,6 +575,13 @@ export function QualityView({
   const totalClaims = (q01?.claim_count ?? 3) + (q02?.claim_count ?? 1);
   const avgOut = ((Number(q01?.outgoing_pass_rate ?? 99.5) + Number(q02?.outgoing_pass_rate ?? 99.8)) / 2);
   const avgCapa = ((Number(q01?.capa_progress ?? 84) + Number(q02?.capa_progress ?? 91)) / 2);
+  const p01Trend = qualTrends.filter((q) => q.plant_code === 'P01');
+  const qLabels = p01Trend.length
+    ? p01Trend.map((q) => `${formatKstDate(q.report_date).slice(5, 7)}월`)
+    : [...TREND_MONTHS];
+  const ppmSeries = p01Trend.length
+    ? p01Trend.map((q) => Number(q.defect_rate_ppm))
+    : [1520, 1380, 1200, 1100, 980, p01Ppm];
 
   return (
     <section className="space-y-5">
@@ -551,8 +592,9 @@ export function QualityView({
         </div>
         <button
           type="button"
+          disabled={!canWriteIssues}
           onClick={() => onOpenIssueModal({ module: '품질', title: 'P01 SMT 1라인 불량률(1,240 PPM) CAPA 조치', kpiId: 'KPI-008', priority: 'high' })}
-          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer"
+          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           + 품질 이슈 등록
         </button>
@@ -584,8 +626,8 @@ export function QualityView({
           <h2 className="text-sm font-bold mb-1">공정 불량률 추이 (PPM)</h2>
           <p className="text-[11px] text-[var(--ax-muted)] mb-2">경고선 1,000 PPM · 위험선 2,000 PPM</p>
           <TrendBarLineChart
-            labels={[...TREND_MONTHS]}
-            primary={[1520, 1380, 1200, 1100, 980, p01Ppm]}
+            labels={qLabels}
+            primary={ppmSeries}
             primaryLabel="공정불량(PPM)"
             primaryType="line"
             primaryColor="#f75555"
@@ -628,10 +670,12 @@ export function QualityView({
 /* ── 5. R&D / 기술 관제 (SCR-005) ── */
 export function RdView({
   rdData,
+  rdTrends,
   defs,
   onOpenDrilldown,
 }: {
   rdData: RdSummary | null;
+  rdTrends: RdSummary[];
   defs: KpiDefinition[];
   onOpenDrilldown: (key: string) => void;
 }) {
@@ -639,6 +683,12 @@ export function RdView({
   const delayed = rdData?.delayed_project_count ?? 1;
   const pending = rdData?.approval_pending_count ?? 2;
   const eco = rdData?.change_request_count ?? 3;
+  const rdLabels = rdTrends.length
+    ? rdTrends.map((r) => `${formatKstDate(r.report_date).slice(5, 7)}월`)
+    : [...TREND_MONTHS];
+  const rdOnTimeSeries = rdTrends.length
+    ? rdTrends.map((r) => +(((r.project_count - r.delayed_project_count) / Math.max(1, r.project_count)) * 100).toFixed(1))
+    : [71.4, 75.0, 87.5, 88.9, 88.9, 88.9];
 
   const projects = [
     { name: 'X-700 차세대 스마트홈 허브', pct: 78, color: '#f0b429' },
@@ -667,6 +717,22 @@ export function RdView({
         <MetricCard kpiId="KPI-024" title="지연 과제 수" numVal={delayed} display={`${delayed}건`} sub="주의 ≥3건 · 위험 ≥5건" defs={defs} onClick={() => onOpenDrilldown('rd')} />
         <MetricCard kpiId="KPI-025" title="승인 대기 건수" numVal={pending} display={`${pending}건`} sub="게이트 리뷰 대기" defs={defs} onClick={() => onOpenDrilldown('rd')} />
         <MetricCard kpiId="KPI-026" title="설계변경 (ECO)" numVal={eco} display={`${eco}건`} sub="금월 발행 기준" defs={defs} onClick={() => onOpenDrilldown('rd')} />
+      </div>
+
+      <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+        <h2 className="text-sm font-bold mb-1">월별 R&amp;D 일정 준수율 추이 (%)</h2>
+        <p className="text-[11px] text-[var(--ax-muted)] mb-2">fact_rd_kpi 실데이터 기반</p>
+        <TrendBarLineChart
+          labels={rdLabels}
+          primary={rdOnTimeSeries}
+          primaryLabel="일정 준수율"
+          primaryType="bar"
+          primaryColor="#4f8ef7"
+          warnLine={80}
+          dangerLine={70}
+          unit="%"
+          height={180}
+        />
       </div>
 
       <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)] space-y-3">

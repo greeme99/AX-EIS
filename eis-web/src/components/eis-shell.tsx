@@ -1,11 +1,14 @@
-// AX-EIS 전사 경영정보시스템 메인 쉘 — 표준 GNB·12탭(프로토타입 v3 11영역+기준정보), 임계치 경보, 3단계 드릴다운 및 TV 프리젠테이션 모드를 통합한다.
+// AX-EIS 전사 경영정보시스템 메인 쉘 — 표준 GNB·12탭, Keycloak PKCE(STD-AUTH-01), RBAC, 실데이터 추이·경보·드릴다운·TV 프리젠테이션을 통합한다.
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   eisApi,
+  setEisAuthHeaders,
+  type AuthMeResponse,
   type EisIssue,
   type ExecSummary,
+  type IngestLogRow,
   type KpiDefinition,
   type MasterSummary,
   type ProductionPoint,
@@ -13,6 +16,14 @@ import {
   type RdSummary,
   type ScmSummary,
 } from '@/lib/eis-api';
+import {
+  completeKeycloakCallback,
+  getStoredOidcSession,
+  logoutKeycloak,
+  refreshKeycloakSession,
+  startKeycloakLogin,
+  type OidcSession,
+} from '@/lib/oidc-pkce';
 import { buildThresholdAlerts } from '@/lib/kpi-thresholds';
 import {
   buildDrilldownSpec,
@@ -71,17 +82,28 @@ export function EisShell() {
     monthIdx: 5,
   });
 
+  // Keycloak PKCE + 개발용 역할 전환 상태
+  const [authReady, setAuthReady] = useState(false);
+  const [oidcSession, setOidcSession] = useState<OidcSession | null>(null);
+  const [devRole, setDevRole] = useState<'pmo' | 'planner' | 'viewer'>('pmo');
+  const [authMe, setAuthMe] = useState<AuthMeResponse | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [clockText, setClockText] = useState('');
 
   const [execData, setExecData] = useState<ExecSummary | null>(null);
+  const [execTrends, setExecTrends] = useState<ExecSummary[]>([]);
   const [prodData, setProdData] = useState<ProductionPoint[]>([]);
   const [qualData, setQualData] = useState<QualityPoint[]>([]);
+  const [qualTrends, setQualTrends] = useState<QualityPoint[]>([]);
   const [scmData, setScmData] = useState<ScmSummary | null>(null);
+  const [scmTrends, setScmTrends] = useState<ScmSummary[]>([]);
   const [rdData, setRdData] = useState<RdSummary | null>(null);
+  const [rdTrends, setRdTrends] = useState<RdSummary[]>([]);
   const [defs, setDefs] = useState<KpiDefinition[]>([]);
   const [master, setMaster] = useState<MasterSummary | null>(null);
+  const [ingestLogs, setIngestLogs] = useState<IngestLogRow[]>([]);
   const [issues, setIssues] = useState<EisIssue[]>([]);
 
   // 드릴다운 / 이슈 등록 모달 상태
@@ -128,6 +150,45 @@ export function EisShell() {
     return () => clearInterval(id);
   }, []);
 
+  // OIDC PKCE 콜백 처리 및 세션 초기화
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const cbSession = await completeKeycloakCallback();
+        let session = cbSession ?? getStoredOidcSession();
+        if (session && Date.now() > session.expiresAt - 60_000) {
+          session = await refreshKeycloakSession(session);
+        }
+        if (!active) return;
+        setOidcSession(session);
+        setEisAuthHeaders(
+          session?.accessToken
+            ? { accessToken: session.accessToken }
+            : { devRole },
+        );
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 개발용 역할 또는 OIDC 세션 변경 시 API 헤더 동기화
+  useEffect(() => {
+    setEisAuthHeaders(
+      oidcSession?.accessToken
+        ? { accessToken: oidcSession.accessToken }
+        : { devRole },
+    );
+  }, [oidcSession, devRole]);
+
   // localStorage 시나리오 복원
   useEffect(() => {
     try {
@@ -154,37 +215,52 @@ export function EisShell() {
   }, []);
 
   const loadAll = useCallback(async () => {
+    if (!authReady) return;
     setLoading(true);
     setError(null);
     try {
-      const [ex, pr, qu, sc, rd, kd, ms, is] = await Promise.all([
+      const [ex, exTr, pr, qu, quTr, sc, scTr, rd, rdTr, kd, ms, ig, is, me] = await Promise.all([
         eisApi.execSummary(filters.orgUnit),
+        eisApi.execTrends(filters.orgUnit),
         eisApi.productionSummary(filters.plantCode || undefined),
         eisApi.qualitySummary(filters.plantCode || undefined),
-        eisApi.scmSummary('ALL'),
-        eisApi.rdSummary('ALL'),
+        eisApi.qualityTrends(filters.plantCode || undefined),
+        eisApi.scmSummary(filters.orgUnit),
+        eisApi.scmTrends(filters.orgUnit),
+        eisApi.rdSummary(filters.orgUnit),
+        eisApi.rdTrends(filters.orgUnit),
         eisApi.kpiDefinitions(),
         eisApi.masterSummary(),
+        eisApi.ingestStatus(),
         eisApi.listIssues(),
+        eisApi.authMe(),
       ]);
       setExecData(ex);
+      setExecTrends(exTr);
       setProdData(pr);
       setQualData(qu);
+      setQualTrends(quTr);
       setScmData(sc);
+      setScmTrends(scTr);
       setRdData(rd);
+      setRdTrends(rdTr);
       setDefs(kd);
       setMaster(ms);
+      setIngestLogs(ig);
       setIssues(is);
+      setAuthMe(me);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
-  }, [filters.orgUnit, filters.plantCode]);
+  }, [authReady, filters.orgUnit, filters.plantCode, oidcSession, devRole]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const canWriteIssues = authMe?.canWriteIssues ?? (oidcSession?.canWriteIssues ?? devRole !== 'viewer');
 
   const latestProdByPlant = useMemo(() => {
     const map = new Map<string, ProductionPoint>();
@@ -227,10 +303,11 @@ export function EisShell() {
 
   const openIssueWithDefaults = useCallback(
     (d: { module: string; title: string; kpiId?: string; priority: 'high' | 'mid' | 'low' }) => {
+      if (!canWriteIssues) return;
       setDdKey(null);
       setIssueModal({ open: true, ...d });
     },
-    [],
+    [canWriteIssues],
   );
 
   const handleCreateIssue = async (payload: {
@@ -378,20 +455,58 @@ export function EisShell() {
         <div className="flex items-center gap-3">
           <span className="text-lg font-extrabold tracking-tight">AX-EIS</span>
           <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#1976d2] text-white">EIS HQ</span>
-          <span className="hidden lg:inline text-xs text-slate-300">
+          <span className="hidden xl:inline text-xs text-slate-300">
             전사 경영정보시스템 · AX 전자 (PG axedp.eis)
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 text-xs">
-          <span className="hidden sm:inline font-mono text-slate-300">{clockText}</span>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="hidden md:inline font-mono text-slate-300">{clockText}</span>
           <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[11px]">
             ● API LIVE
           </span>
+
+          {/* Keycloak PKCE SSO / RBAC 역할 컨트롤 (STD-AUTH-01) */}
+          {oidcSession ? (
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/10 border border-white/15">
+              <span className="font-bold text-slate-100">{oidcSession.username}</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#1976d2] text-[10px] font-extrabold uppercase">
+                {authMe?.role ?? oidcSession.role}
+              </span>
+              <button
+                type="button"
+                onClick={() => logoutKeycloak()}
+                className="ml-1 px-1.5 py-0.5 rounded bg-red-500/25 hover:bg-red-500/40 text-red-200 font-semibold cursor-pointer"
+              >
+                로그아웃
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="개발용 RBAC 역할 선택"
+                value={devRole}
+                onChange={(e) => setDevRole(e.target.value as 'pmo' | 'planner' | 'viewer')}
+                className="bg-[#1b2a57] border border-slate-500 rounded px-2 py-1 text-[11px] font-semibold text-white"
+              >
+                <option value="pmo">역할: PMO (쓰기)</option>
+                <option value="planner">역할: Planner (쓰기)</option>
+                <option value="viewer">역할: Viewer (읽기)</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => void startKeycloakLogin()}
+                className="px-2.5 py-1 rounded-md border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-600 text-emerald-100 font-bold cursor-pointer whitespace-nowrap"
+              >
+                SSO 로그인
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => setPresModalOpen(true)}
-            className="px-2.5 py-1 rounded-md border border-blue-400/50 bg-blue-500/20 hover:bg-[#1976d2] text-white font-bold cursor-pointer"
+            className="px-2.5 py-1 rounded-md border border-blue-400/50 bg-blue-500/20 hover:bg-[#1976d2] text-white font-bold cursor-pointer whitespace-nowrap"
           >
             TV 발표
           </button>
@@ -466,14 +581,17 @@ export function EisShell() {
             {tab === 'dashboard' && (
               <DashboardView
                 execData={execData}
+                execTrends={execTrends}
                 prodData={prodData}
                 qualData={qualData}
+                qualTrends={qualTrends}
                 scmData={scmData}
                 rdData={rdData}
                 defs={defs}
                 master={master}
                 issues={issues}
                 alerts={alerts}
+                canWriteIssues={canWriteIssues}
                 filters={filters}
                 onChangeFilters={(nxt) => setFilters((prev) => ({ ...prev, ...nxt }))}
                 onResetFilters={() => setFilters({ orgUnit: 'ALL', plantCode: '', customer: 'ALL', product: 'ALL', monthIdx: 5 })}
@@ -485,8 +603,11 @@ export function EisShell() {
             {tab === 'sales' && (
               <SalesView
                 execData={execData}
+                execTrends={execTrends}
+                scmTrends={scmTrends}
                 master={master}
                 defs={defs}
+                canWriteIssues={canWriteIssues}
                 onOpenDrilldown={(k) => setDdKey(k)}
                 onOpenIssueModal={openIssueWithDefaults}
               />
@@ -494,8 +615,10 @@ export function EisShell() {
             {tab === 'scm' && (
               <ScmView
                 scmData={scmData}
+                scmTrends={scmTrends}
                 master={master}
                 defs={defs}
+                canWriteIssues={canWriteIssues}
                 onOpenDrilldown={(k) => setDdKey(k)}
                 onOpenIssueModal={openIssueWithDefaults}
               />
@@ -506,6 +629,7 @@ export function EisShell() {
                 plantCode={filters.plantCode}
                 onChangePlant={(p) => setFilters((prev) => ({ ...prev, plantCode: p }))}
                 defs={defs}
+                canWriteIssues={canWriteIssues}
                 onOpenDrilldown={(k) => setDdKey(k)}
                 onOpenIssueModal={openIssueWithDefaults}
               />
@@ -513,7 +637,9 @@ export function EisShell() {
             {tab === 'quality' && (
               <QualityView
                 qualData={qualData}
+                qualTrends={qualTrends}
                 defs={defs}
+                canWriteIssues={canWriteIssues}
                 onOpenDrilldown={(k) => setDdKey(k)}
                 onOpenIssueModal={openIssueWithDefaults}
               />
@@ -521,6 +647,7 @@ export function EisShell() {
             {tab === 'rd' && (
               <RdView
                 rdData={rdData}
+                rdTrends={rdTrends}
                 defs={defs}
                 onOpenDrilldown={(k) => setDdKey(k)}
               />
@@ -539,12 +666,14 @@ export function EisShell() {
             {tab === 'alerts' && (
               <AlertsView
                 alerts={alerts}
+                canWriteIssues={canWriteIssues}
                 onOpenIssueModal={openIssueWithDefaults}
               />
             )}
             {tab === 'issues' && (
               <IssuesBoardView
                 issues={issues}
+                canWriteIssues={canWriteIssues}
                 onOpenNewModal={() =>
                   openIssueWithDefaults({ module: '경영총괄', title: '', priority: 'mid' })
                 }
@@ -570,7 +699,7 @@ export function EisShell() {
                 onPlayScenario={startPresentation}
               />
             )}
-            {tab === 'master' && <MasterKpiView master={master} defs={defs} />}
+            {tab === 'master' && <MasterKpiView master={master} defs={defs} ingestLogs={ingestLogs} />}
           </>
         )}
       </main>
@@ -579,6 +708,7 @@ export function EisShell() {
       <DrilldownDrawer
         spec={ddSpec}
         defs={defs}
+        canWriteIssues={canWriteIssues}
         onClose={() => setDdKey(null)}
         onOpenIssue={openIssueWithDefaults}
       />

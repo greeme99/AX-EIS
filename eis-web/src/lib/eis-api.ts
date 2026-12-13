@@ -1,4 +1,4 @@
-// AX-EIS 백엔드 API(:4100) 타입 정의 및 호출 클라이언트를 제공한다.
+// AX-EIS 백엔드 API(:4100) 타입 정의, 인증 헤더 주입 및 호출 클라이언트를 제공한다.
 
 export interface ApiEnvelope<T> {
   success: boolean;
@@ -94,6 +94,26 @@ export interface MasterSummary {
   customers: Array<{ customer_code: string; customer_name: string; company_code: string; status: string }>;
 }
 
+export interface IngestLogRow {
+  ingest_id: string | number;
+  event_id: string | null;
+  source_system: string;
+  domain: string;
+  report_date: string;
+  scope_code: string;
+  status: string;
+  created_at: string;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  source: 'jwt' | 'dev-header' | 'anonymous';
+  username: string;
+  role: string;
+  roles: string[];
+  canWriteIssues: boolean;
+}
+
 /** UTC ISO 또는 YYYY-MM-DD 문자열을 KST(Asia/Seoul) YYYY-MM-DD로 변환한다. */
 export function formatKstDate(value: string | null | undefined): string {
   if (!value) return '-';
@@ -108,8 +128,35 @@ export function formatKstDate(value: string | null | undefined): string {
   }).format(new Date(ms));
 }
 
+let authHeadersState: { accessToken?: string | null; devRole?: string } = { devRole: 'pmo' };
+
+/** API 호출에 사용할 인증 헤더(Bearer JWT 우선, 미로그인 시 개발용 X-User-Role)를 설정한다. */
+export function setEisAuthHeaders(next: { accessToken?: string | null; devRole?: string }): void {
+  authHeadersState = { ...next };
+}
+
+function buildAuthHeaders(extra?: HeadersInit): Record<string, string> {
+  const merged: Record<string, string> = {};
+  if (extra instanceof Headers) {
+    extra.forEach((v, k) => {
+      merged[k] = v;
+    });
+  } else if (Array.isArray(extra)) {
+    for (const [k, v] of extra) merged[k] = v;
+  } else if (extra) {
+    Object.assign(merged, extra);
+  }
+  if (authHeadersState.accessToken) {
+    merged.Authorization = `Bearer ${authHeadersState.accessToken}`;
+  } else if (authHeadersState.devRole) {
+    merged['X-User-Role'] = authHeadersState.devRole;
+  }
+  return merged;
+}
+
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { cache: 'no-store', ...init });
+  const headers = buildAuthHeaders(init?.headers);
+  const res = await fetch(path, { cache: 'no-store', ...init, headers });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(`EIS API ${res.status}: ${text.slice(0, 160)}`);
@@ -121,6 +168,8 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
 export const eisApi = {
   execSummary: (orgUnit = 'ALL') =>
     fetchJson<ExecSummary | null>(`/api/eis/exec/summary?orgUnit=${encodeURIComponent(orgUnit)}`),
+  execTrends: (orgUnit = 'ALL') =>
+    fetchJson<ExecSummary[]>(`/api/eis/exec/trends?orgUnit=${encodeURIComponent(orgUnit)}`),
   productionSummary: async (plantCode?: string) => {
     const res = await fetchJson<{ trend: ProductionPoint[]; latest: ProductionPoint[] } | ProductionPoint[]>(
       `/api/eis/production/summary${plantCode ? `?plantCode=${encodeURIComponent(plantCode)}` : ''}`,
@@ -129,12 +178,20 @@ export const eisApi = {
   },
   qualitySummary: (plantCode?: string) =>
     fetchJson<QualityPoint[]>(`/api/eis/quality/summary${plantCode ? `?plantCode=${encodeURIComponent(plantCode)}` : ''}`),
+  qualityTrends: (plantCode?: string) =>
+    fetchJson<QualityPoint[]>(`/api/eis/quality/trends${plantCode ? `?plantCode=${encodeURIComponent(plantCode)}` : ''}`),
   scmSummary: (orgUnit = 'ALL') =>
     fetchJson<ScmSummary | null>(`/api/eis/scm/summary?orgUnit=${encodeURIComponent(orgUnit)}`),
+  scmTrends: (orgUnit = 'ALL') =>
+    fetchJson<ScmSummary[]>(`/api/eis/scm/trends?orgUnit=${encodeURIComponent(orgUnit)}`),
   rdSummary: (orgUnit = 'ALL') =>
     fetchJson<RdSummary | null>(`/api/eis/rd/summary?orgUnit=${encodeURIComponent(orgUnit)}`),
+  rdTrends: (orgUnit = 'ALL') =>
+    fetchJson<RdSummary[]>(`/api/eis/rd/trends?orgUnit=${encodeURIComponent(orgUnit)}`),
   kpiDefinitions: () => fetchJson<KpiDefinition[]>('/api/eis/kpi/definitions'),
   masterSummary: () => fetchJson<MasterSummary>('/api/eis/master/summary'),
+  ingestStatus: () => fetchJson<IngestLogRow[]>('/api/eis/ingest/status'),
+  authMe: () => fetchJson<AuthMeResponse>('/api/eis/auth/me'),
   listIssues: (status?: string) =>
     fetchJson<EisIssue[]>(`/api/eis/issues${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   createIssue: (payload: {
@@ -147,7 +204,7 @@ export const eisApi = {
   }) =>
     fetchJson<EisIssue>('/api/eis/issues', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-User-Role': 'pmo' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: payload.title,
         module: payload.module,
@@ -161,7 +218,7 @@ export const eisApi = {
   updateIssueStatus: (id: number | string, status: 'open' | 'doing' | 'done') =>
     fetchJson<EisIssue>(`/api/eis/issues/${id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-User-Role': 'pmo' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     }),
 };

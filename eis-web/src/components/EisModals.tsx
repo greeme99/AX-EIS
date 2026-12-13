@@ -11,11 +11,13 @@ import { KpiGauge, TrendBarLineChart } from './charts/EisCharts';
 export function DrilldownDrawer({
   spec,
   defs,
+  canWriteIssues = true,
   onClose,
   onOpenIssue,
 }: {
   spec: DrilldownSpec | null;
   defs: KpiDefinition[];
+  canWriteIssues?: boolean;
   onClose: () => void;
   onOpenIssue: (defaults: { module: string; title: string; kpiId: string; priority: 'high' | 'mid' | 'low' }) => void;
 }) {
@@ -219,6 +221,8 @@ export function DrilldownDrawer({
           <span className="text-[11px] text-[var(--ax-muted)]">차원 경로: {evalResult.spec.ddDimensions}</span>
           <button
             type="button"
+            disabled={!canWriteIssues}
+            title={canWriteIssues ? '이 KPI로 이슈 등록' : 'PMO/Planner/Admin 권한 필요'}
             onClick={() =>
               onOpenIssue({
                 module: spec.module,
@@ -227,9 +231,9 @@ export function DrilldownDrawer({
                 priority: evalResult.severity === 'danger' ? 'high' : 'mid',
               })
             }
-            className="px-3.5 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            이 KPI로 이슈 등록
+            {canWriteIssues ? '이 KPI로 이슈 등록' : '이슈 등록 (권한 필요)'}
           </button>
         </div>
       </aside>

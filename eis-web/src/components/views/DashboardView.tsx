@@ -32,14 +32,17 @@ import {
 
 export function DashboardView({
   execData,
+  execTrends,
   prodData,
   qualData,
+  qualTrends,
   scmData,
   rdData,
   defs,
   master,
   issues,
   alerts,
+  canWriteIssues = true,
   filters,
   onChangeFilters,
   onResetFilters,
@@ -48,14 +51,17 @@ export function DashboardView({
   onOpenIssueModal,
 }: {
   execData: ExecSummary | null;
+  execTrends: ExecSummary[];
   prodData: ProductionPoint[];
   qualData: QualityPoint[];
+  qualTrends: QualityPoint[];
   scmData: ScmSummary | null;
   rdData: RdSummary | null;
   defs: KpiDefinition[];
   master: MasterSummary | null;
   issues: EisIssue[];
   alerts: AutoAlertItem[];
+  canWriteIssues?: boolean;
   filters: GlobalFilters;
   onChangeFilters: (next: Partial<GlobalFilters>) => void;
   onResetFilters: () => void;
@@ -65,7 +71,9 @@ export function DashboardView({
 }) {
   const seg = computeSegmentScale(filters, master);
   const mCount = filters.monthIdx + 1;
-  const labels = TREND_MONTHS.slice(0, mCount);
+  const labels = execTrends.length
+    ? execTrends.slice(0, mCount).map((e) => `${formatKstDate(e.report_date).slice(5, 7)}월`)
+    : TREND_MONTHS.slice(0, mCount);
 
   const latestP01 = prodData.filter((r) => r.plant_code === 'P01').slice(-1)[0];
   const latestP02 = prodData.filter((r) => r.plant_code === 'P02').slice(-1)[0];
@@ -176,16 +184,28 @@ export function DashboardView({
     },
   ];
 
-  // 차트 데이터 슬라이스
-  const salesTrend = [165, 171, 178, 183, 176, Number(baseSalesEok.toFixed(1))]
+  // 실데이터 추이 슬라이스 (fact_exec_kpi · fact_quality_kpi)
+  const rawSalesSeries = execTrends.length
+    ? execTrends.map((e) => +(Number(e.sales_amt) / 1e8).toFixed(1))
+    : [165, 171, 178, 183, 176, Number(baseSalesEok.toFixed(1))];
+  const salesTrend = rawSalesSeries
     .slice(0, mCount)
-    .map((v) => +(v * seg.volumeFactor).toFixed(1));
-  const salesTarget = [175, 175, 185, 185, 190, 206]
+    .map((v) => +(v * (filters.customer === 'ALL' && filters.product === 'ALL' && filters.plantCode === '' ? 1 : seg.volumeFactor)).toFixed(1));
+  const salesTarget = rawSalesSeries
     .slice(0, mCount)
-    .map((v) => +(v * seg.volumeFactor).toFixed(1));
+    .map((v) => +(v * 1.05 * (filters.customer === 'ALL' && filters.product === 'ALL' && filters.plantCode === '' ? 1 : seg.volumeFactor)).toFixed(1));
 
-  const defectTrend = [1520, 1380, 1200, 1100, 980, defectPpm].slice(0, mCount);
-  const delivTrend = [96.8, 97.2, 97.6, 97.9, 98.1, otifRate].slice(0, mCount);
+  const qualByPlant = qualTrends.filter((q) => q.plant_code === (filters.plantCode || 'P01'));
+  const defectTrend = (
+    qualByPlant.length
+      ? qualByPlant.map((q) => Number(q.defect_rate_ppm))
+      : [1520, 1380, 1200, 1100, 980, defectPpm]
+  ).slice(0, mCount);
+  const delivTrend = (
+    execTrends.length
+      ? execTrends.map((e) => Number(e.otif_rate))
+      : [96.8, 97.2, 97.6, 97.9, 98.1, otifRate]
+  ).slice(0, mCount);
 
   return (
     <section className="space-y-5">
@@ -431,7 +451,7 @@ export function DashboardView({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-[var(--ax-muted)]">{al.time}</span>
-                  {al.source === 'threshold' && (
+                  {al.source === 'threshold' && canWriteIssues && (
                     <button
                       type="button"
                       onClick={() =>

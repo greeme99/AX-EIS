@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type {
   EisIssue,
   ExecSummary,
+  IngestLogRow,
   KpiDefinition,
   MasterSummary,
   ProductionPoint,
@@ -224,9 +225,11 @@ export function ReportsView() {
 /* ── 8. 알림 · 이슈 경보 센터 ── */
 export function AlertsView({
   alerts,
+  canWriteIssues = true,
   onOpenIssueModal,
 }: {
   alerts: AutoAlertItem[];
+  canWriteIssues?: boolean;
   onOpenIssueModal: (d: IssueTrigger) => void;
 }) {
   const [filter, setFilter] = useState<'all' | 'danger' | 'warn' | 'info'>('all');
@@ -287,10 +290,11 @@ export function AlertsView({
               {al.source === 'threshold' && (
                 <button
                   type="button"
+                  disabled={!canWriteIssues}
                   onClick={() => onOpenIssueModal({ module: al.module, title: al.title, kpiId: al.kpiId, priority: al.severity === 'danger' ? 'high' : 'mid' })}
-                  className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  이슈로 전환
+                  {canWriteIssues ? '이슈로 전환' : '쓰기 권한 필요'}
                 </button>
               )}
             </div>
@@ -304,10 +308,12 @@ export function AlertsView({
 /* ── 9. 이슈 · 액션 보드 (SCR-006 칸반 + CRUD) ── */
 export function IssuesBoardView({
   issues,
+  canWriteIssues = true,
   onOpenNewModal,
   onStatusChange,
 }: {
   issues: EisIssue[];
+  canWriteIssues?: boolean;
   onOpenNewModal: () => void;
   onStatusChange: (id: number | string, next: 'open' | 'doing' | 'done') => Promise<void>;
 }) {
@@ -327,13 +333,21 @@ export function IssuesBoardView({
           <h1 className="text-xl font-extrabold">이슈 · 액션 보드</h1>
           <p className="text-xs text-[var(--ax-muted)]">등록 → 진행 → 종결 흐름 관리 · 쓰기 허용 테이블 issue_action (DEC-004)</p>
         </div>
-        <button
-          type="button"
-          onClick={onOpenNewModal}
-          className="px-3.5 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer"
-        >
-          + 이슈 등록
-        </button>
+        <div className="flex items-center gap-2">
+          {!canWriteIssues && (
+            <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 text-[11px] font-bold">
+              읽기 전용 (PMO/Planner/Admin 권한 필요)
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={!canWriteIssues}
+            onClick={onOpenNewModal}
+            className="px-3.5 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            + 이슈 등록
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -365,17 +379,17 @@ export function IssuesBoardView({
                     </div>
                     <div className="flex justify-end gap-1.5 pt-1">
                       {it.status === 'open' && (
-                        <button type="button" onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded bg-[#1976d2] text-white text-[11px] font-bold cursor-pointer">
+                        <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded bg-[#1976d2] text-white text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
                           진행 시작 ▶
                         </button>
                       )}
                       {it.status === 'doing' && (
-                        <button type="button" onClick={() => void onStatusChange(it.issue_id, 'done')} className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">
+                        <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'done')} className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
                           종결 ✓
                         </button>
                       )}
                       {it.status === 'done' && (
-                        <button type="button" onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)] text-[11px] font-bold cursor-pointer">
+                        <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)] text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
                           재오픈 ↩
                         </button>
                       )}
@@ -593,9 +607,11 @@ export function ScenariosView({
 export function MasterKpiView({
   master,
   defs,
+  ingestLogs = [],
 }: {
   master: MasterSummary | null;
   defs: KpiDefinition[];
+  ingestLogs?: IngestLogRow[];
 }) {
   return (
     <section className="space-y-4">
@@ -679,10 +695,44 @@ export function MasterKpiView({
                   <td className="py-1.5 pr-2 font-semibold">{d.kpi_name}</td>
                   <td className="py-1.5 pr-2">{d.formula}</td>
                   <td className="py-1.5 pr-2 font-mono">
-                    {d.threshold_dir === 'high' ? '≥' : '<'}{d.warn_threshold} / {d.threshold_dir === 'high' ? '≥' : '<'}{d.danger_threshold} {d.unit}
+                    {d.threshold_dir === 'info'
+                      ? '정보성'
+                      : `${d.threshold_dir === 'high' ? '≥' : '<'}${d.warn_threshold} / ${d.threshold_dir === 'high' ? '≥' : '<'}${d.danger_threshold} ${d.unit}`}
                   </td>
                   <td className="py-1.5 pr-2">{d.source_system}</td>
                   <td className="py-1.5">{d.dd_dimensions}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+        <h2 className="text-sm font-bold mb-2">도메인 집계 파이프라인 수집 이력 ({ingestLogs.length}건)</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[var(--ax-border)] text-left text-[var(--ax-muted)]">
+                <th className="py-1.5 pr-2">원천 시스템</th>
+                <th className="py-1.5 pr-2">도메인</th>
+                <th className="py-1.5 pr-2">기준일</th>
+                <th className="py-1.5 pr-2">범위 코드</th>
+                <th className="py-1.5 pr-2">상태</th>
+                <th className="py-1.5">수집 시각</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ingestLogs.map((l) => (
+                <tr key={String(l.ingest_id)} className="border-b border-[var(--ax-border)]/50">
+                  <td className="py-1.5 pr-2 font-bold">{l.source_system}</td>
+                  <td className="py-1.5 pr-2 font-mono">{l.domain}</td>
+                  <td className="py-1.5 pr-2">{formatKstDate(l.report_date)}</td>
+                  <td className="py-1.5 pr-2 font-mono">{l.scope_code}</td>
+                  <td className="py-1.5 pr-2">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-500">{l.status}</span>
+                  </td>
+                  <td className="py-1.5 text-[var(--ax-muted)]">{formatKstDate(l.created_at)}</td>
                 </tr>
               ))}
             </tbody>
