@@ -6,7 +6,8 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "build": "nest build",
-    "db:init": "psql $DATABASE_URL -f db/01_schema.sql -f db/02_seed.sql"
+    "db:init": "psql $DATABASE_URL -f db/01_schema.sql -f db/02_seed.sql",
+    "test:integration": "node --test test/eis-api.integration.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",
