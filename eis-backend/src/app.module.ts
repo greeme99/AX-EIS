@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import Redis from 'ioredis';
 import { KpiModule } from './kpi/kpi.module';
 import { IssuesModule } from './issues/issues.module';
+import { EisMdmSyncModule } from './integration/mdm-sync.module';
 
 /**
  * 1차(Sprint 4) 모듈 구성:
@@ -12,7 +13,7 @@ import { IssuesModule } from './issues/issues.module';
  */
 @Global()
 @Module({
-  imports: [KpiModule, IssuesModule],
+  imports: [KpiModule, IssuesModule, EisMdmSyncModule],
   providers: [
     {
       provide: 'PG',
