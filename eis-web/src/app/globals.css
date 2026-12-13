@@ -23,3 +23,24 @@ body {
   color: var(--ax-text);
   font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
 }
+
+/* TV 전체화면 프리젠테이션 모드 */
+body.eis-presentation-mode .eis-chrome-bar {
+  display: none !important;
+}
+
+body.eis-presentation-mode .eis-main-container {
+  max-width: 100% !important;
+  padding: 24px 30px !important;
+}
+
+/* PDF 저장/인쇄 최적화 */
+@media print {
+  .eis-chrome-bar {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+}
