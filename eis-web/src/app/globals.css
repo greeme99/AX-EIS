@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --ax-bg: #f4f6fb;
+  --ax-surface: #ffffff;
+  --ax-surface-alt: #f8fafc;
+  --ax-border: #dce3f0;
+  --ax-text: #111827;
+  --ax-muted: #5a667a;
+}
+
+html.ax-dark {
+  --ax-bg: #0f1117;
+  --ax-surface: #1a1d27;
+  --ax-surface-alt: #22263a;
+  --ax-border: #2e3352;
+  --ax-text: #e2e6f0;
+  --ax-muted: #98a2b8;
+}
+
+body {
+  background: var(--ax-bg);
+  color: var(--ax-text);
+  font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+}

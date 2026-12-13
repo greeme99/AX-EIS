@@ -15,9 +15,27 @@ import type { Pool } from 'pg';
 
 @Controller()
 export class EisHealthController {
+  constructor(@Inject('PG') private readonly pg: Pool) {}
+
   @Get('health')
   health() {
     return { status: 'ok', service: 'ax-eis' };
+  }
+
+  @Get('master/summary')
+  async masterSummary() {
+    const [orgs, plants, products, customers] = await Promise.all([
+      this.pg.query('SELECT org_code, org_name, company_code, updated_at FROM eis.dim_org_unit ORDER BY org_code ASC'),
+      this.pg.query('SELECT plant_code, plant_name, company_code, updated_at FROM eis.dim_plant ORDER BY plant_code ASC'),
+      this.pg.query('SELECT product_code, product_name, item_type, company_code, status, updated_at FROM eis.dim_product ORDER BY product_code ASC'),
+      this.pg.query('SELECT customer_code, customer_name, company_code, status, updated_at FROM eis.dim_customer ORDER BY customer_code ASC'),
+    ]);
+    return {
+      orgs: orgs.rows,
+      plants: plants.rows,
+      products: products.rows,
+      customers: customers.rows,
+    };
   }
 }
 
