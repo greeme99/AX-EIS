@@ -2,17 +2,19 @@
 'use client';
 
 import { useState } from 'react';
-import type {
-  EisIssue,
-  ExecSummary,
-  IngestLogRow,
-  KpiDefinition,
-  MasterSummary,
-  ProductionPoint,
-  QualityPoint,
-  RdSummary,
+import {
+  eisApi,
+  formatKstDate,
+  type EisIssue,
+  type ExecSummary,
+  type IngestLogRow,
+  type KpiDefinition,
+  type MasterSummary,
+  type ProductionPoint,
+  type QualityPoint,
+  type RdSummary,
+  type SourceHealthRow,
 } from '@/lib/eis-api';
-import { formatKstDate } from '@/lib/eis-api';
 import { evaluateKpiStatus, type AutoAlertItem } from '@/lib/kpi-thresholds';
 import {
   AVAILABLE_PRESENTATION_PAGES,
@@ -161,27 +163,52 @@ export function WeeklyView({
 }
 
 /* ── 7. 정기 보고 ── */
-export function ReportsView() {
+export function ReportsView({
+  orgUnit = 'ALL',
+  plantCode,
+}: {
+  orgUnit?: string;
+  plantCode?: string;
+}) {
   const reports = [
     { kind: '주간 경영회의', cycle: '매주 월요일', last: '2026-12-07', next: '2026-12-14', owner: '경영기획팀', status: '준비중' },
     { kind: '월간 결산 보고', cycle: '익월 5일', last: '2026-12-05', next: '2027-01-05', owner: '재무팀', status: '예정' },
     { kind: '분기 경영검토 (QMR)', cycle: '분기말 익월', last: '2026-10-08', next: '2027-01-10', owner: '전 부문장', status: '예정' },
     { kind: 'R&D 기술위원회', cycle: '월 1회', last: '2026-12-10', next: '2027-01-10', owner: '연구소장', status: '완료' },
   ];
+  const csvUrl = eisApi.reportExportUrl('csv', orgUnit, plantCode || undefined);
+  const jsonUrl = eisApi.reportExportUrl('json', orgUnit, plantCode || undefined);
+
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold">정기 보고</h1>
-          <p className="text-xs text-[var(--ax-muted)]">주간 · 월간 · 분기 경영회의 보고 자료 일정 및 인쇄 관리</p>
+          <p className="text-xs text-[var(--ax-muted)]">주간 · 월간 · 분기 경영회의 보고 자료 일정 및 CSV/JSON/PDF 내보내기</p>
         </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="px-3 py-1.5 rounded-lg border border-[var(--ax-border)] bg-[var(--ax-surface)] text-xs font-bold cursor-pointer print:hidden"
-        >
-          보고서 PDF 인쇄
-        </button>
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <a
+            href={csvUrl}
+            download="ax-eis-report.csv"
+            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+          >
+            CSV 다운로드 (Excel)
+          </a>
+          <a
+            href={jsonUrl}
+            download="ax-eis-report.json"
+            className="px-3 py-1.5 rounded-lg border border-[var(--ax-border)] bg-[var(--ax-surface)] text-xs font-bold"
+          >
+            JSON 리포트
+          </a>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-3 py-1.5 rounded-lg border border-[var(--ax-border)] bg-[var(--ax-surface)] text-xs font-bold cursor-pointer"
+          >
+            PDF 인쇄
+          </button>
+        </div>
       </div>
 
       <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
@@ -305,26 +332,78 @@ export function AlertsView({
   );
 }
 
-/* ── 9. 이슈 · 액션 보드 (SCR-006 칸반 + CRUD) ── */
+/* ── 9. 이슈 · 액션 보드 (SCR-006 칸반 + 필터 + 인라인 편집 CRUD) ── */
 export function IssuesBoardView({
   issues,
   canWriteIssues = true,
   onOpenNewModal,
   onStatusChange,
+  onUpdateIssue,
 }: {
   issues: EisIssue[];
   canWriteIssues?: boolean;
   onOpenNewModal: () => void;
   onStatusChange: (id: number | string, next: 'open' | 'doing' | 'done') => Promise<void>;
+  onUpdateIssue: (
+    id: number | string,
+    payload: { title?: string; priority?: 'high' | 'mid' | 'low'; owner?: string; due_date?: string },
+  ) => Promise<void>;
 }) {
+  const [search, setSearch] = useState('');
+  const [moduleFilter, setModuleFilter] = useState('ALL');
+  const [priFilter, setPriFilter] = useState<'ALL' | 'high' | 'mid' | 'low'>('ALL');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editOwner, setEditOwner] = useState('');
+  const [editPriority, setEditPriority] = useState<'high' | 'mid' | 'low'>('mid');
+  const [editDue, setEditDue] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const cols: Array<{ key: 'open' | 'doing' | 'done'; label: string }> = [
     { key: 'open', label: '등록 (Open)' },
     { key: 'doing', label: '진행 중 (Doing)' },
     { key: 'done', label: '종결 (Done)' },
   ];
 
+  const modules = Array.from(new Set(issues.map((i) => i.module)));
+  const filteredIssues = issues.filter((it) => {
+    if (moduleFilter !== 'ALL' && it.module !== moduleFilter) return false;
+    if (priFilter !== 'ALL' && it.priority !== priFilter) return false;
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      const hay = `${it.title} ${it.owner ?? ''} ${it.module} ${it.kpi_id ?? ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   const priBar = (p: EisIssue['priority']) =>
     p === 'high' ? 'border-l-[#f75555]' : p === 'mid' ? 'border-l-[#f0b429]' : 'border-l-[#2ecc8a]';
+
+  const startEdit = (it: EisIssue) => {
+    setEditingId(String(it.issue_id));
+    setEditTitle(it.title);
+    setEditOwner(it.owner ?? '');
+    setEditPriority(it.priority);
+    const rawDue = formatKstDate(it.due_date);
+    setEditDue(rawDue === '-' ? '' : rawDue);
+  };
+
+  const saveEdit = async (id: number | string) => {
+    if (!editTitle.trim()) return;
+    setSavingEdit(true);
+    try {
+      await onUpdateIssue(id, {
+        title: editTitle.trim(),
+        owner: editOwner.trim() || undefined,
+        priority: editPriority,
+        due_date: editDue || undefined,
+      });
+      setEditingId(null);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   return (
     <section className="space-y-4">
@@ -350,9 +429,43 @@ export function IssuesBoardView({
         </div>
       </div>
 
+      {/* 이슈 필터 바 */}
+      <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[var(--ax-surface)] border border-[var(--ax-border)] text-xs">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="제목·담당자·KPI 검색"
+          className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg border border-[var(--ax-border)] bg-[var(--ax-surface-alt)]"
+        />
+        <select
+          aria-label="이슈 모듈 필터"
+          value={moduleFilter}
+          onChange={(e) => setModuleFilter(e.target.value)}
+          className="px-2.5 py-1.5 rounded-lg border border-[var(--ax-border)] bg-[var(--ax-surface-alt)]"
+        >
+          <option value="ALL">전체 모듈</option>
+          {modules.map((m) => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+        <select
+          aria-label="이슈 우선순위 필터"
+          value={priFilter}
+          onChange={(e) => setPriFilter(e.target.value as 'ALL' | 'high' | 'mid' | 'low')}
+          className="px-2.5 py-1.5 rounded-lg border border-[var(--ax-border)] bg-[var(--ax-surface-alt)]"
+        >
+          <option value="ALL">전체 우선순위</option>
+          <option value="high">긴급 (High)</option>
+          <option value="mid">보통 (Mid)</option>
+          <option value="low">낮음 (Low)</option>
+        </select>
+        <span className="text-[var(--ax-muted)] font-semibold">{filteredIssues.length}건 표시</span>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {cols.map((col) => {
-          const list = issues.filter((it) => it.status === col.key);
+          const list = filteredIssues.filter((it) => it.status === col.key);
           return (
             <div key={col.key} className="rounded-xl p-3.5 bg-[var(--ax-surface)] border border-[var(--ax-border)] space-y-2.5">
               <div className="flex items-center justify-between pb-2 border-b border-[var(--ax-border)]">
@@ -364,38 +477,108 @@ export function IssuesBoardView({
               {list.length === 0 ? (
                 <div className="text-xs text-[var(--ax-muted)] py-6 text-center">항목 없음</div>
               ) : (
-                list.map((it) => (
-                  <div
-                    key={String(it.issue_id)}
-                    className={`p-3 rounded-lg bg-[var(--ax-surface-alt)] border border-[var(--ax-border)] border-l-4 ${priBar(it.priority)} space-y-2`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ax-muted)]">
-                      <span className="font-bold text-[var(--ax-text)]">[{it.module}]</span>
-                      {it.kpi_id && <span className="font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400">{it.kpi_id}</span>}
-                    </div>
-                    <div className="text-xs font-bold leading-snug">{it.title}</div>
-                    <div className="text-[11px] text-[var(--ax-muted)]">
-                      담당 {it.owner ?? '미지정'} · 기한 {formatKstDate(it.due_date)}
-                    </div>
-                    <div className="flex justify-end gap-1.5 pt-1">
-                      {it.status === 'open' && (
-                        <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded bg-[#1976d2] text-white text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                          진행 시작 ▶
-                        </button>
+                list.map((it) => {
+                  const isEditing = editingId === String(it.issue_id);
+                  return (
+                    <div
+                      key={String(it.issue_id)}
+                      className={`p-3 rounded-lg bg-[var(--ax-surface-alt)] border border-[var(--ax-border)] border-l-4 ${priBar(it.priority)} space-y-2`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ax-muted)]">
+                        <span className="font-bold text-[var(--ax-text)]">[{it.module}]</span>
+                        <div className="flex items-center gap-1.5">
+                          {it.kpi_id && <span className="font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400">{it.kpi_id}</span>}
+                          {canWriteIssues && !isEditing && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(it)}
+                              className="px-1.5 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)] text-[10px] font-bold cursor-pointer"
+                            >
+                              수정
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditing ? (
+                        <div className="space-y-2 text-xs">
+                          <input
+                            type="text"
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            className="w-full px-2 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)]"
+                          />
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <input
+                              type="text"
+                              value={editOwner}
+                              onChange={(e) => setEditOwner(e.target.value)}
+                              placeholder="담당자"
+                              className="px-2 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)]"
+                            />
+                            <select
+                              value={editPriority}
+                              onChange={(e) => setEditPriority(e.target.value as 'high' | 'mid' | 'low')}
+                              className="px-1.5 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)]"
+                            >
+                              <option value="high">긴급</option>
+                              <option value="mid">보통</option>
+                              <option value="low">낮음</option>
+                            </select>
+                            <input
+                              type="date"
+                              value={editDue}
+                              onChange={(e) => setEditDue(e.target.value)}
+                              className="px-1.5 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)]"
+                            />
+                          </div>
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="px-2 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)] text-[11px] cursor-pointer"
+                            >
+                              취소
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingEdit}
+                              onClick={() => void saveEdit(it.issue_id)}
+                              className="px-2.5 py-1 rounded bg-[#1976d2] text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              {savingEdit ? '저장 중' : '저장'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-xs font-bold leading-snug">{it.title}</div>
+                          <div className="text-[11px] text-[var(--ax-muted)]">
+                            담당 {it.owner ?? '미지정'} · 기한 {formatKstDate(it.due_date)}
+                          </div>
+                        </>
                       )}
-                      {it.status === 'doing' && (
-                        <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'done')} className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                          종결 ✓
-                        </button>
-                      )}
-                      {it.status === 'done' && (
-                        <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)] text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                          재오픈 ↩
-                        </button>
-                      )}
+
+                      <div className="flex justify-end gap-1.5 pt-1">
+                        {it.status === 'open' && (
+                          <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded bg-[#1976d2] text-white text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                            진행 시작 ▶
+                          </button>
+                        )}
+                        {it.status === 'doing' && (
+                          <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'done')} className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                            종결 ✓
+                          </button>
+                        )}
+                        {it.status === 'done' && (
+                          <button type="button" disabled={!canWriteIssues} onClick={() => void onStatusChange(it.issue_id, 'doing')} className="px-2.5 py-1 rounded border border-[var(--ax-border)] bg-[var(--ax-surface)] text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                            재오픈 ↩
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           );
@@ -608,10 +791,12 @@ export function MasterKpiView({
   master,
   defs,
   ingestLogs = [],
+  sourcesHealth = [],
 }: {
   master: MasterSummary | null;
   defs: KpiDefinition[];
   ingestLogs?: IngestLogRow[];
+  sourcesHealth?: SourceHealthRow[];
 }) {
   return (
     <section className="space-y-4">
@@ -619,6 +804,28 @@ export function MasterKpiView({
         <h1 className="text-xl font-extrabold">표준 기준정보 · KPI 사전</h1>
         <p className="text-xs text-[var(--ax-muted)]">MDM 동기화 차원(dim_org_unit · dim_plant · dim_product · dim_customer) 및 KPI 임계치 사전</p>
       </div>
+
+      {sourcesHealth.length > 0 && (
+        <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+          <h2 className="text-sm font-bold mb-2">원천 도메인 API 연계 가용성 (STD-ARC-07)</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
+            {sourcesHealth.map((src) => {
+              const ok = src.status === 'online';
+              return (
+                <div key={src.system} className="p-2.5 rounded-lg bg-[var(--ax-surface-alt)] border border-[var(--ax-border)] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-extrabold">{src.system}</div>
+                    <div className="text-[10px] text-[var(--ax-muted)] truncate max-w-[140px]">{src.url.replace(/^http:\/\/127\.0\.0\.1/, '')}</div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${ok ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}`}>
+                    {src.status}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">

@@ -11,10 +11,13 @@ import {
   type IngestLogRow,
   type KpiDefinition,
   type MasterSummary,
+  type ProcurementSummaryResponse,
   type ProductionPoint,
   type QualityPoint,
   type RdSummary,
+  type SalesSummaryResponse,
   type ScmSummary,
+  type SourceHealthRow,
 } from '@/lib/eis-api';
 import {
   completeKeycloakCallback,
@@ -40,6 +43,7 @@ import {
 } from './EisModals';
 import { DashboardView } from './views/DashboardView';
 import {
+  ProcurementView,
   ProductionView,
   QualityView,
   RdView,
@@ -61,6 +65,7 @@ const NAV_TABS: Array<{ id: PageId; label: string; isHome?: boolean }> = [
   { id: 'dashboard', label: '경영 대시보드', isHome: true },
   { id: 'sales', label: '영업·매출' },
   { id: 'scm', label: 'SCM 종합' },
+  { id: 'procurement', label: '구매 관제' },
   { id: 'production', label: '생산·출하' },
   { id: 'quality', label: '품질 (QMS)' },
   { id: 'rd', label: 'R&D·기술' },
@@ -94,6 +99,8 @@ export function EisShell() {
 
   const [execData, setExecData] = useState<ExecSummary | null>(null);
   const [execTrends, setExecTrends] = useState<ExecSummary[]>([]);
+  const [salesData, setSalesData] = useState<SalesSummaryResponse | null>(null);
+  const [procurementData, setProcurementData] = useState<ProcurementSummaryResponse | null>(null);
   const [prodData, setProdData] = useState<ProductionPoint[]>([]);
   const [qualData, setQualData] = useState<QualityPoint[]>([]);
   const [qualTrends, setQualTrends] = useState<QualityPoint[]>([]);
@@ -104,6 +111,7 @@ export function EisShell() {
   const [defs, setDefs] = useState<KpiDefinition[]>([]);
   const [master, setMaster] = useState<MasterSummary | null>(null);
   const [ingestLogs, setIngestLogs] = useState<IngestLogRow[]>([]);
+  const [sourcesHealth, setSourcesHealth] = useState<SourceHealthRow[]>([]);
   const [issues, setIssues] = useState<EisIssue[]>([]);
 
   // 드릴다운 / 이슈 등록 모달 상태
@@ -219,9 +227,11 @@ export function EisShell() {
     setLoading(true);
     setError(null);
     try {
-      const [ex, exTr, pr, qu, quTr, sc, scTr, rd, rdTr, kd, ms, ig, is, me] = await Promise.all([
+      const [ex, exTr, sl, po, pr, qu, quTr, sc, scTr, rd, rdTr, kd, ms, ig, sh, is, me] = await Promise.all([
         eisApi.execSummary(filters.orgUnit),
         eisApi.execTrends(filters.orgUnit),
+        eisApi.salesSummary(filters.orgUnit),
+        eisApi.procurementSummary(),
         eisApi.productionSummary(filters.plantCode || undefined),
         eisApi.qualitySummary(filters.plantCode || undefined),
         eisApi.qualityTrends(filters.plantCode || undefined),
@@ -232,11 +242,14 @@ export function EisShell() {
         eisApi.kpiDefinitions(),
         eisApi.masterSummary(),
         eisApi.ingestStatus(),
+        eisApi.sourcesHealth().catch(() => []),
         eisApi.listIssues(),
         eisApi.authMe(),
       ]);
       setExecData(ex);
       setExecTrends(exTr);
+      setSalesData(sl);
+      setProcurementData(po);
       setProdData(pr);
       setQualData(qu);
       setQualTrends(quTr);
@@ -247,6 +260,7 @@ export function EisShell() {
       setDefs(kd);
       setMaster(ms);
       setIngestLogs(ig);
+      setSourcesHealth(sh);
       setIssues(is);
       setAuthMe(me);
     } catch (e) {
@@ -298,8 +312,10 @@ export function EisShell() {
       scm: scmData,
       rd: rdData,
       master,
+      salesLatest: salesData?.latest ?? null,
+      procurementLatest: procurementData?.latest ?? [],
     });
-  }, [ddKey, execData, prodData, qualData, scmData, rdData, master]);
+  }, [ddKey, execData, prodData, qualData, scmData, rdData, master, salesData, procurementData]);
 
   const openIssueWithDefaults = useCallback(
     (d: { module: string; title: string; kpiId?: string; priority: 'high' | 'mid' | 'low' }) => {
@@ -333,6 +349,18 @@ export function EisShell() {
   const handleStatusChange = async (id: number | string, status: 'open' | 'doing' | 'done') => {
     try {
       await eisApi.updateIssueStatus(id, status);
+      await loadAll();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleUpdateIssue = async (
+    id: number | string,
+    payload: { title?: string; priority?: 'high' | 'mid' | 'low'; owner?: string; due_date?: string },
+  ) => {
+    try {
+      await eisApi.updateIssue(id, payload);
       await loadAll();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -582,6 +610,7 @@ export function EisShell() {
               <DashboardView
                 execData={execData}
                 execTrends={execTrends}
+                salesData={salesData}
                 prodData={prodData}
                 qualData={qualData}
                 qualTrends={qualTrends}
@@ -604,6 +633,7 @@ export function EisShell() {
               <SalesView
                 execData={execData}
                 execTrends={execTrends}
+                salesData={salesData}
                 scmTrends={scmTrends}
                 master={master}
                 defs={defs}
@@ -617,6 +647,15 @@ export function EisShell() {
                 scmData={scmData}
                 scmTrends={scmTrends}
                 master={master}
+                defs={defs}
+                canWriteIssues={canWriteIssues}
+                onOpenDrilldown={(k) => setDdKey(k)}
+                onOpenIssueModal={openIssueWithDefaults}
+              />
+            )}
+            {tab === 'procurement' && (
+              <ProcurementView
+                procurementData={procurementData}
                 defs={defs}
                 canWriteIssues={canWriteIssues}
                 onOpenDrilldown={(k) => setDdKey(k)}
@@ -662,7 +701,7 @@ export function EisShell() {
                 issues={issues}
               />
             )}
-            {tab === 'reports' && <ReportsView />}
+            {tab === 'reports' && <ReportsView orgUnit={filters.orgUnit} plantCode={filters.plantCode} />}
             {tab === 'alerts' && (
               <AlertsView
                 alerts={alerts}
@@ -678,6 +717,7 @@ export function EisShell() {
                   openIssueWithDefaults({ module: '경영총괄', title: '', priority: 'mid' })
                 }
                 onStatusChange={handleStatusChange}
+                onUpdateIssue={handleUpdateIssue}
               />
             )}
             {tab === 'scenarios' && (
@@ -699,7 +739,14 @@ export function EisShell() {
                 onPlayScenario={startPresentation}
               />
             )}
-            {tab === 'master' && <MasterKpiView master={master} defs={defs} ingestLogs={ingestLogs} />}
+            {tab === 'master' && (
+              <MasterKpiView
+                master={master}
+                defs={defs}
+                ingestLogs={ingestLogs}
+                sourcesHealth={sourcesHealth}
+              />
+            )}
           </>
         )}
       </main>

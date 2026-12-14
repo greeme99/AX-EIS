@@ -149,3 +149,36 @@ test('extractEisRole enforces RBAC write permissions for PMO/Planner/Admin vs Vi
   assert.equal(extractEisRole({ roles: ['portal-admin'] }).canWriteIssues, true);
   assert.equal(extractEisRole({ realm_access: { roles: ['viewer'] } }).canWriteIssues, false);
 });
+
+test('KPI-027 procurement threshold and 3-level supplier->item->PO drilldown work accurately', () => {
+  assert.equal(evaluateKpiStatus('KPI-027', 96.2, []).severity, 'normal');
+  assert.equal(evaluateKpiStatus('KPI-027', 93.0, []).severity, 'warn');
+  assert.equal(evaluateKpiStatus('KPI-027', 87.5, []).severity, 'danger');
+
+  const dd = buildDrilldownSpec('procurement', {
+    exec: null,
+    prodData: [],
+    qualData: [],
+    scm: null,
+    rd: null,
+    master: null,
+    procurementLatest: [
+      {
+        report_date: '2026-12-14',
+        supplier_code: 'SUP-001',
+        supplier_name: '한성반도체',
+        category: '반도체',
+        po_count: 48,
+        overdue_po_count: 6,
+        supplier_otd_rate: '87.50',
+        price_variance: '3.20',
+        overdue_po_amt: '420000000',
+      },
+    ],
+  });
+  assert.equal(dd.kpiId, 'KPI-027');
+  assert.equal(dd.levels.length, 3);
+  assert.equal(dd.levels[0].dimensionLabel, '공급사');
+  assert.equal(dd.levels[1].dimensionLabel, '품목');
+  assert.equal(dd.levels[2].dimensionLabel, 'PO');
+});

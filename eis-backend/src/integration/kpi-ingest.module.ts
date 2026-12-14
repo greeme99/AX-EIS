@@ -1,4 +1,4 @@
-// AX-EIS 전사 도메인(ERP·MES·QMS·SCM·R&D) KPI 실적 집계 멱등 수신 파이프라인 및 원천 헬스 체크 모듈을 제공한다.
+// AX-EIS 전사 도메인(ERP·MES·QMS·SCM·R&D·구매·영업) KPI 실적 집계 멱등 수신 파이프라인 및 원천 헬스 체크 모듈을 제공한다.
 import {
   BadRequestException,
   Body,
@@ -15,7 +15,7 @@ import {
 import type Redis from 'ioredis';
 import type { Pool } from 'pg';
 
-type IngestDomain = 'exec' | 'production' | 'quality' | 'scm' | 'rd';
+type IngestDomain = 'exec' | 'production' | 'quality' | 'scm' | 'rd' | 'procurement' | 'sales';
 
 interface KpiIngestPayload {
   eventId?: string;
@@ -27,11 +27,11 @@ interface KpiIngestPayload {
 }
 
 const DOMAIN_SOURCES: Array<{ system: string; url: string }> = [
-  { system: 'AX-ERP', url: process.env.ERP_HEALTH_URL ?? 'http://127.0.0.1:4010/health' },
+  { system: 'AX-ERP', url: process.env.ERP_HEALTH_URL ?? 'http://127.0.0.1:4010/api/v1/health' },
   { system: 'AX-MES', url: process.env.MES_HEALTH_URL ?? 'http://127.0.0.1:4000/api/health' },
-  { system: 'AX-QMS', url: process.env.QMS_HEALTH_URL ?? 'http://127.0.0.1:4070/api/health' },
-  { system: 'AX-SCM', url: process.env.SCM_HEALTH_URL ?? 'http://127.0.0.1:4020/health' },
-  { system: 'AX-R&D', url: process.env.RND_HEALTH_URL ?? 'http://127.0.0.1:4090/health' },
+  { system: 'AX-QMS', url: process.env.QMS_HEALTH_URL ?? 'http://127.0.0.1:4070/api/v1/health' },
+  { system: 'AX-SCM', url: process.env.SCM_HEALTH_URL ?? 'http://127.0.0.1:4090/api/v1/health' },
+  { system: 'AX-R&D', url: process.env.RND_HEALTH_URL ?? 'http://127.0.0.1:4080/api/v1/health' },
 ];
 
 @Controller('internal/kpi')
@@ -55,7 +55,7 @@ export class KpiIngestController {
     return Number.isFinite(v) ? v : fallback;
   }
 
-  /** 원천 도메인(AX-ERP·AX-MES·AX-QMS·AX-SCM·AX-R&D) 집계 KPI 멱등 수신 (ADR-013 / STD-ARC-07) */
+  /** 원천 도메인 집계 KPI 멱등 수신 (ADR-013 / STD-ARC-07) */
   @Post('ingest')
   @HttpCode(200)
   async ingest(
@@ -74,7 +74,7 @@ export class KpiIngestController {
     if (!eventId || !sourceSystem || !domain || !reportDate || !scopeCode) {
       throw new BadRequestException('eventId, sourceSystem, domain, reportDate, scopeCode는 필수입니다.');
     }
-    if (!['exec', 'production', 'quality', 'scm', 'rd'].includes(domain)) {
+    if (!['exec', 'production', 'quality', 'scm', 'rd', 'procurement', 'sales'].includes(domain)) {
       throw new BadRequestException(`지원하지 않는 도메인입니다: ${domain}`);
     }
 
@@ -185,6 +185,44 @@ export class KpiIngestController {
           Math.trunc(this.num(metrics, 'delayed_project_count')),
           Math.trunc(this.num(metrics, 'approval_pending_count')),
           Math.trunc(this.num(metrics, 'change_request_count')),
+        ],
+      );
+    } else if (domain === 'procurement') {
+      await this.pg.query(
+        `INSERT INTO eis.fact_purchase_kpi (report_date, supplier_code, po_count, overdue_po_count, supplier_otd_rate, price_variance, overdue_po_amt)
+         VALUES ($1::date, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (report_date, supplier_code) DO UPDATE SET
+           po_count          = EXCLUDED.po_count,
+           overdue_po_count  = EXCLUDED.overdue_po_count,
+           supplier_otd_rate = EXCLUDED.supplier_otd_rate,
+           price_variance    = EXCLUDED.price_variance,
+           overdue_po_amt    = EXCLUDED.overdue_po_amt`,
+        [
+          reportDate,
+          scopeCode,
+          Math.trunc(this.num(metrics, 'po_count')),
+          Math.trunc(this.num(metrics, 'overdue_po_count')),
+          this.num(metrics, 'supplier_otd_rate'),
+          this.num(metrics, 'price_variance'),
+          this.num(metrics, 'overdue_po_amt'),
+        ],
+      );
+    } else if (domain === 'sales') {
+      await this.pg.query(
+        `INSERT INTO eis.fact_sales_kpi (report_date, org_code, sales_amt, op_profit_rate, order_backlog_amt, order_amt)
+         VALUES ($1::date, $2, $3, $4, $5, $6)
+         ON CONFLICT (report_date, org_code) DO UPDATE SET
+           sales_amt         = EXCLUDED.sales_amt,
+           op_profit_rate    = EXCLUDED.op_profit_rate,
+           order_backlog_amt = EXCLUDED.order_backlog_amt,
+           order_amt         = EXCLUDED.order_amt`,
+        [
+          reportDate,
+          scopeCode,
+          this.num(metrics, 'sales_amt'),
+          this.num(metrics, 'op_profit_rate'),
+          this.num(metrics, 'order_backlog_amt'),
+          this.num(metrics, 'order_amt'),
         ],
       );
     }

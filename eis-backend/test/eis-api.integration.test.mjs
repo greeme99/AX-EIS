@@ -113,13 +113,51 @@ test('RBAC guard rejects viewer writes (403), invalid JWT (401), and permits pmo
   const patched = await req(`/issues/${issueId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', 'X-User-Role': 'pmo' },
-    body: JSON.stringify({ status: 'done' }),
+    body: JSON.stringify({
+      title: '__INTEGRATION_TEST_UPDATED__',
+      owner: '박구매(BUY-01)',
+      priority: 'high',
+      due_date: '2026-12-30',
+      status: 'done',
+    }),
   });
   assert.equal(patched.status, 200);
   assert.equal(patched.body.data.status, 'done');
+  assert.equal(patched.body.data.title, '__INTEGRATION_TEST_UPDATED__');
+  assert.equal(patched.body.data.owner, '박구매(BUY-01)');
+  assert.equal(patched.body.data.priority, 'high');
 
   execSync(
     `docker exec ax-postgres psql -U greeme -d axedp -c "DELETE FROM eis.issue_action WHERE issue_id = ${Number(issueId)};"`,
     { stdio: 'ignore' },
   );
+});
+
+test('SCR-007 procurement, SCR-008 sales summary, and CSV/JSON report export work cleanly', async () => {
+  const proc = await req('/procurement/summary');
+  assert.equal(proc.status, 200);
+  assert.equal(proc.body.data.latest.length, 5);
+  assert.ok(proc.body.data.trend.length >= 6);
+  assert.equal(typeof proc.body.data.totals.avg_supplier_otd_rate, 'number');
+
+  const sales = await req('/sales/summary?orgUnit=ALL');
+  assert.equal(sales.status, 200);
+  assert.ok(sales.body.data.latest);
+  assert.ok(sales.body.data.trend.length >= 6);
+
+  const jsonExp = await req('/reports/export?format=json&orgUnit=ALL');
+  assert.equal(jsonExp.status, 200);
+  assert.ok(jsonExp.body.data.exec);
+  assert.ok(jsonExp.body.data.sales);
+  assert.ok(jsonExp.body.data.procurement);
+
+  const csvRes = await fetch(`${API_BASE}/reports/export?format=csv&orgUnit=ALL`);
+  assert.equal(csvRes.status, 200);
+  assert.ok((csvRes.headers.get('content-type') ?? '').includes('text/csv'));
+  const csvBuf = Buffer.from(await csvRes.arrayBuffer());
+  assert.deepEqual([...csvBuf.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  const csvBody = csvBuf.subarray(3).toString('utf8');
+  assert.ok(csvBody.startsWith('section,code,name,value,unit,date'));
+  assert.ok(csvBody.includes('KPI-001'));
+  assert.ok(csvBody.includes('KPI-027'));
 });

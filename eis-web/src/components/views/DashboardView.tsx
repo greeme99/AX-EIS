@@ -9,6 +9,7 @@ import type {
   ProductionPoint,
   QualityPoint,
   RdSummary,
+  SalesSummaryResponse,
   ScmSummary,
 } from '@/lib/eis-api';
 import { formatKstDate } from '@/lib/eis-api';
@@ -33,6 +34,7 @@ import {
 export function DashboardView({
   execData,
   execTrends,
+  salesData,
   prodData,
   qualData,
   qualTrends,
@@ -52,6 +54,7 @@ export function DashboardView({
 }: {
   execData: ExecSummary | null;
   execTrends: ExecSummary[];
+  salesData: SalesSummaryResponse | null;
   prodData: ProductionPoint[];
   qualData: QualityPoint[];
   qualTrends: QualityPoint[];
@@ -92,8 +95,16 @@ export function DashboardView({
   const baseSalesEok = Number(execData?.sales_amt ?? 19_400_000_000) / 100_000_000;
   const salesEok = +(baseSalesEok * seg.volumeFactor).toFixed(1);
   const salesAttain = Math.max(70, Math.min(105, +(94.2 + seg.rateShift).toFixed(1)));
-  const opProfitRate = Math.max(4, Math.min(15, +(8.7 + seg.rateShift * 0.2).toFixed(1)));
-  const backlogEok = Math.max(10, Math.round(247 * seg.volumeFactor));
+  const baseOpProfit = Number(salesData?.latest?.op_profit_rate ?? 8.7);
+  const opProfitRate = Math.max(4, Math.min(15, +(baseOpProfit + seg.rateShift * 0.2).toFixed(1)));
+  const baseBacklogEok = Number(salesData?.latest?.order_backlog_amt ?? 24_700_000_000) / 100_000_000;
+  const backlogEok = Math.max(10, Math.round(baseBacklogEok * seg.volumeFactor));
+  const profitSpark = salesData?.trend?.length
+    ? salesData.trend.map((s) => Number(s.op_profit_rate))
+    : [7.8, 8.0, 8.1, 8.2, 8.4, opProfitRate];
+  const backlogSpark = salesData?.trend?.length
+    ? salesData.trend.map((s) => Math.round((Number(s.order_backlog_amt) / 1e8) * seg.volumeFactor))
+    : [210, 215, 222, 228, 239, backlogEok];
 
   const avgMps =
     latestP01 && latestP02
@@ -125,8 +136,8 @@ export function DashboardView({
       label: '영업이익률',
       numVal: opProfitRate,
       display: `${opProfitRate.toFixed(1)}%`,
-      sub: '목표 9.0% · 원가율 85.8%',
-      spark: [7.8, 8.0, 8.1, 8.2, 8.4, opProfitRate],
+      sub: '목표 9.0% · fact_sales_kpi 실연동',
+      spark: profitSpark,
     },
     {
       ddKey: 'backlog',
@@ -135,7 +146,7 @@ export function DashboardView({
       numVal: backlogEok,
       display: `${backlogEok}억`,
       sub: `수주 ${((Number(execData?.order_amt ?? 22_800_000_000) / 1e8) * seg.volumeFactor).toFixed(1)}억`,
-      spark: [210, 215, 222, 228, 239, backlogEok],
+      spark: backlogSpark,
     },
     {
       ddKey: 'mps',

@@ -5,9 +5,11 @@ import type {
   ExecSummary,
   KpiDefinition,
   MasterSummary,
+  ProcurementSummaryResponse,
   ProductionPoint,
   QualityPoint,
   RdSummary,
+  SalesSummaryResponse,
   ScmSummary,
 } from '@/lib/eis-api';
 import { formatKstDate } from '@/lib/eis-api';
@@ -70,6 +72,7 @@ function MetricCard({
 export function SalesView({
   execData,
   execTrends,
+  salesData,
   scmTrends,
   master,
   defs,
@@ -79,6 +82,7 @@ export function SalesView({
 }: {
   execData: ExecSummary | null;
   execTrends: ExecSummary[];
+  salesData: SalesSummaryResponse | null;
   scmTrends: ScmSummary[];
   master: MasterSummary | null;
   defs: KpiDefinition[];
@@ -86,14 +90,21 @@ export function SalesView({
   onOpenDrilldown: (key: string) => void;
   onOpenIssueModal: (d: IssueTrigger) => void;
 }) {
-  const salesEok = Number(execData?.sales_amt ?? 19_400_000_000) / 1e8;
-  const orderEok = Number(execData?.order_amt ?? 22_800_000_000) / 1e8;
-  const salesLabels = execTrends.length
+  const salesEok = Number(salesData?.latest?.sales_amt ?? execData?.sales_amt ?? 19_400_000_000) / 1e8;
+  const orderEok = Number(salesData?.latest?.order_amt ?? execData?.order_amt ?? 22_800_000_000) / 1e8;
+  const backlogEok = Math.round(Number(salesData?.latest?.order_backlog_amt ?? 24_700_000_000) / 1e8);
+  const opProfitRate = Number(salesData?.latest?.op_profit_rate ?? 8.7);
+  const salesLabels = salesData?.trend?.length
+    ? salesData.trend.map((s) => `${formatKstDate(s.report_date).slice(5, 7)}월`)
+    : execTrends.length
     ? execTrends.map((e) => `${formatKstDate(e.report_date).slice(5, 7)}월`)
     : [...TREND_MONTHS];
   const orderVarianceSeries = scmTrends.length
     ? scmTrends.map((s) => Number(s.order_variance))
     : [8.2, 6.4, 11.5, 5.1, 14.3, 15.0];
+  const backlogTrendSeries = salesData?.trend?.length
+    ? salesData.trend.map((s) => Math.round(Number(s.order_backlog_amt) / 1e8))
+    : [210, 215, 222, 228, 239, backlogEok];
   const customers = master?.customers ?? [];
   const custRows = [
     { name: customers[0]?.customer_name ?? '한빛전자', channel: 'OEM', order: 68.0, ship: 57.8, rate: 85.0, gap: -15.0, sev: 'warn' as const },
@@ -123,11 +134,11 @@ export function SalesView({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <MetricCard kpiId="KPI-001" title="당월 확정 매출" numVal={94.2} display={`${salesEok.toFixed(1)}억`} sub="목표 대비 94.2%" defs={defs} onClick={() => onOpenDrilldown('sales')} />
         <MetricCard kpiId="KPI-002" title="신규 수주금액" numVal={102.4} display={`${orderEok.toFixed(1)}억`} sub="당월 유효 수주" defs={defs} onClick={() => onOpenDrilldown('sales')} />
-        <MetricCard kpiId="KPI-029" title="수주잔량" numVal={247} display="247억" sub="익월 출하 예정 195억" defs={defs} onClick={() => onOpenDrilldown('backlog')} />
-        <MetricCard kpiId="KPI-028" title="영업이익률" numVal={8.7} display="8.7%" sub="목표 9.0% · 판관비 개선" defs={defs} onClick={() => onOpenDrilldown('profit')} />
+        <MetricCard kpiId="KPI-029" title="수주잔량" numVal={backlogEok} display={`${backlogEok}억`} sub="fact_sales_kpi 실연동" defs={defs} onClick={() => onOpenDrilldown('backlog')} />
+        <MetricCard kpiId="KPI-028" title="영업이익률" numVal={opProfitRate} display={`${opProfitRate.toFixed(1)}%`} sub="목표 9.0% · fact_sales_kpi" defs={defs} onClick={() => onOpenDrilldown('profit')} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
           <h2 className="text-sm font-bold mb-1">채널별 매출 구성 (2026년 누계)</h2>
           <p className="text-[11px] text-[var(--ax-muted)] mb-3">대기업납품 · B2B · OEM · ODM · 기타</p>
@@ -140,6 +151,21 @@ export function SalesView({
               { label: 'ODM', value: 10, color: '#f75555' },
               { label: '기타', value: 4, color: '#8a92b2' },
             ]}
+          />
+        </div>
+
+        <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+          <h2 className="text-sm font-bold mb-1">수주잔량 월별 추이 (억원)</h2>
+          <p className="text-[11px] text-[var(--ax-muted)] mb-2">fact_sales_kpi (경고 &lt;200억)</p>
+          <TrendBarLineChart
+            labels={salesLabels}
+            primary={backlogTrendSeries}
+            primaryLabel="수주잔량"
+            primaryType="bar"
+            primaryColor="#2ecc8a"
+            warnLine={200}
+            dangerLine={160}
+            unit="억"
           />
         </div>
 
@@ -346,6 +372,205 @@ export function ScmView({
                         type="button"
                         disabled={!canWriteIssues}
                         onClick={() => onOpenIssueModal({ module: 'SCM', title: `[SCM] ${it.name}(${it.code}) 납기 리스크 대응`, kpiId: 'KPI-016', priority: it.risk === '지연위험' ? 'high' : 'mid' })}
+                        className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        이슈
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ── 2-1. 구매 관제 (SCR-007) ── */
+export function ProcurementView({
+  procurementData,
+  defs,
+  canWriteIssues = true,
+  onOpenDrilldown,
+  onOpenIssueModal,
+}: {
+  procurementData: ProcurementSummaryResponse | null;
+  defs: KpiDefinition[];
+  canWriteIssues?: boolean;
+  onOpenDrilldown: (key: string) => void;
+  onOpenIssueModal: (d: IssueTrigger) => void;
+}) {
+  const suppliers = procurementData?.latest ?? [];
+  const trend = procurementData?.trend ?? [];
+  const totals = procurementData?.totals ?? {
+    total_po_count: 218,
+    total_overdue_po_count: 13,
+    avg_supplier_otd_rate: 94.64,
+    avg_price_variance: 1.12,
+    total_overdue_po_amt: 760_000_000,
+  };
+
+  const labels = trend.length
+    ? trend.map((t) => `${formatKstDate(t.report_date).slice(5, 7)}월`)
+    : [...TREND_MONTHS];
+  const otdSeries = trend.length ? trend.map((t) => Number(t.supplier_otd_rate)) : [93.1, 94.0, 94.8, 95.2, 94.8, 94.6];
+  const overdueSeries = trend.length ? trend.map((t) => Number(t.overdue_po_count)) : [15, 13, 11, 10, 12, 13];
+  const paretoItems = suppliers.length
+    ? suppliers.map((s) => ({
+        label: s.supplier_name,
+        count: Math.round(Number(s.overdue_po_amt) / 1_000_000),
+      }))
+    : [
+        { label: '한성반도체', count: 420 },
+        { label: '코리아MLCC', count: 215 },
+        { label: '대원PCB', count: 62 },
+        { label: '세광정밀', count: 34 },
+        { label: '글로벌커넥터', count: 29 },
+      ];
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-extrabold">구매 · 공급사 관제</h1>
+          <p className="text-xs text-[var(--ax-muted)]">fact_purchase_kpi 실데이터 · 공급사 납기준수율, 미납기 PO 및 단가 변동률 통합 현황 (SCR-007)</p>
+        </div>
+        <button
+          type="button"
+          disabled={!canWriteIssues}
+          onClick={() => onOpenIssueModal({ module: '구매', title: '공급사 납기 지연 및 대체 소싱 검토', kpiId: 'KPI-027', priority: 'high' })}
+          className="px-3 py-1.5 rounded-lg bg-[#1976d2] hover:bg-[#1565c0] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+        >
+          + 구매 이슈 등록
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <MetricCard
+          kpiId="KPI-027"
+          title="공급사 납기준수율 (OTD)"
+          numVal={totals.avg_supplier_otd_rate}
+          display={`${totals.avg_supplier_otd_rate.toFixed(1)}%`}
+          sub="주의 <95% · 위험 <90%"
+          defs={defs}
+          onClick={() => onOpenDrilldown('procurement')}
+        />
+        <MetricCard
+          kpiId="KPI-023"
+          title="발주 진행 PO 건수"
+          numVal={totals.total_po_count}
+          display={`${totals.total_po_count}건`}
+          sub={`공급사 ${suppliers.length || 5}개사 합계`}
+          defs={defs}
+          onClick={() => onOpenDrilldown('procurement')}
+        />
+        <MetricCard
+          kpiId="KPI-020"
+          title="미납기 PO 건수"
+          numVal={totals.total_overdue_po_count}
+          display={`${totals.total_overdue_po_count}건`}
+          sub={`미납기 금액 ${(totals.total_overdue_po_amt / 1e8).toFixed(2)}억`}
+          defs={defs}
+          onClick={() => onOpenDrilldown('procurement')}
+        />
+        <MetricCard
+          kpiId="KPI-014"
+          title="평균 단가 변동률"
+          numVal={Math.abs(totals.avg_price_variance)}
+          display={`${totals.avg_price_variance > 0 ? '+' : ''}${totals.avg_price_variance.toFixed(2)}%`}
+          sub="원자재 기준 단가 대비"
+          defs={defs}
+          onClick={() => onOpenDrilldown('procurement')}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+          <h2 className="text-sm font-bold mb-1">공급사 납기준수율 &amp; 미납기 PO 추이</h2>
+          <p className="text-[11px] text-[var(--ax-muted)] mb-2">좌: 납기준수율(%) · 우: 미납기 PO(건)</p>
+          <TrendBarLineChart
+            labels={labels}
+            primary={otdSeries}
+            primaryLabel="공급사 OTD"
+            primaryType="line"
+            primaryColor="#4f8ef7"
+            rightSeries={overdueSeries}
+            rightLabel="미납기 PO"
+            rightColor="#f75555"
+            warnLine={95}
+            dangerLine={90}
+            unit="%"
+          />
+        </div>
+
+        <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+          <h2 className="text-sm font-bold mb-1">공급사별 미납기 PO 금액 분포 (백만원)</h2>
+          <p className="text-[11px] text-[var(--ax-muted)] mb-2">상위 지연 공급사 파레토 집중도</p>
+          <ParetoChart items={paretoItems} unit="백만원" />
+        </div>
+      </div>
+
+      <div className="rounded-xl p-4 bg-[var(--ax-surface)] border border-[var(--ax-border)]">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-bold">공급사별 납기 · 단가 리스크 현황 (드릴다운: 공급사→품목→PO)</h2>
+          <button
+            type="button"
+            onClick={() => onOpenDrilldown('procurement')}
+            className="text-xs text-[#4f8ef7] font-bold cursor-pointer"
+          >
+            3단계 드릴다운 열기 →
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[var(--ax-border)] text-left text-[var(--ax-muted)]">
+                <th className="py-2 pr-3">공급사코드</th>
+                <th className="py-2 pr-3">공급사명</th>
+                <th className="py-2 pr-3">자재군</th>
+                <th className="py-2 pr-3">발주 PO</th>
+                <th className="py-2 pr-3">미납기 PO</th>
+                <th className="py-2 pr-3">미납기 금액</th>
+                <th className="py-2 pr-3">납기준수율</th>
+                <th className="py-2 pr-3">단가변동</th>
+                <th className="py-2 pr-3">상태</th>
+                <th className="py-2 text-right">조치</th>
+              </tr>
+            </thead>
+            <tbody>
+              {suppliers.map((s) => {
+                const otd = Number(s.supplier_otd_rate);
+                const ev = evaluateKpiStatus('KPI-027', otd, defs);
+                const st = severityStyle(ev.severity);
+                return (
+                  <tr key={s.supplier_code} className="border-b border-[var(--ax-border)]/50">
+                    <td className="py-2 pr-3 font-mono font-semibold">{s.supplier_code}</td>
+                    <td className="py-2 pr-3 font-bold">{s.supplier_name}</td>
+                    <td className="py-2 pr-3">{s.category}</td>
+                    <td className="py-2 pr-3">{s.po_count}건</td>
+                    <td className="py-2 pr-3 font-bold text-red-400">{s.overdue_po_count}건</td>
+                    <td className="py-2 pr-3">{Math.round(Number(s.overdue_po_amt) / 1_000_000).toLocaleString()}백만원</td>
+                    <td className="py-2 pr-3 font-bold">{otd.toFixed(1)}%</td>
+                    <td className="py-2 pr-3">{Number(s.price_variance) > 0 ? `+${s.price_variance}%` : `${s.price_variance}%`}</td>
+                    <td className="py-2 pr-3">
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${st.pillBg} ${st.pillText}`}>
+                        {ev.badgeLabel}
+                      </span>
+                    </td>
+                    <td className="py-2 text-right">
+                      <button
+                        type="button"
+                        disabled={!canWriteIssues}
+                        onClick={() =>
+                          onOpenIssueModal({
+                            module: '구매',
+                            title: `[구매] ${s.supplier_name}(${s.supplier_code}) OTD ${otd.toFixed(1)}% · 미납기 ${s.overdue_po_count}건 대응`,
+                            kpiId: 'KPI-027',
+                            priority: ev.severity === 'danger' ? 'high' : 'mid',
+                          })
+                        }
                         className="px-2 py-0.5 rounded border border-[var(--ax-border)] bg-[var(--ax-surface-alt)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         이슈

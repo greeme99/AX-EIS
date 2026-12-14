@@ -3,8 +3,10 @@ import type {
   ExecSummary,
   MasterSummary,
   ProductionPoint,
+  PurchaseSupplierRow,
   QualityPoint,
   RdSummary,
+  SalesPoint,
   ScmSummary,
 } from './eis-api';
 
@@ -12,6 +14,7 @@ export type PageId =
   | 'dashboard'
   | 'sales'
   | 'scm'
+  | 'procurement'
   | 'production'
   | 'quality'
   | 'rd'
@@ -125,6 +128,8 @@ export function buildDrilldownSpec(
     scm: ScmSummary | null;
     rd: RdSummary | null;
     master: MasterSummary | null;
+    salesLatest?: SalesPoint | null;
+    procurementLatest?: PurchaseSupplierRow[];
   },
 ): DrilldownSpec {
   const customers = ctx.master?.customers ?? [];
@@ -208,6 +213,8 @@ export function buildDrilldownSpec(
     }
 
     case 'profit': {
+      const opRate = Number(ctx.salesLatest?.op_profit_rate ?? 8.7);
+      const liveSalesEok = Number(ctx.salesLatest?.sales_amt ?? ctx.exec?.sales_amt ?? 19_400_000_000) / 1e8;
       return {
         key,
         kpiId: 'KPI-028',
@@ -215,14 +222,14 @@ export function buildDrilldownSpec(
         sub: '1차 사업부 → 2차 제품군 → 3차 고객 드릴다운',
         module: '영업',
         unit: '%',
-        currentValue: 8.7,
+        currentValue: opRate,
         gaugeMin: 4,
         gaugeMax: 14,
         stats: [
-          { label: '영업이익률', value: '8.7%', sub: '목표 9.0% (주의 <8.5%)' },
+          { label: '영업이익률', value: `${opRate.toFixed(1)}%`, sub: '목표 9.0% (주의 <8.5%)' },
           { label: '매출총이익률', value: '14.2%', sub: '원가율 85.8%' },
           { label: '판관비율', value: '5.5%', sub: '전월 대비 -0.2%p' },
-          { label: '영업이익액', value: `${(salesEok * 0.087).toFixed(1)}억`, sub: '당월 추정' },
+          { label: '영업이익액', value: `${((liveSalesEok * opRate) / 100).toFixed(1)}억`, sub: '당월 확정' },
         ],
         chartTitle: '월별 영업이익률 추이 (%)',
         chartType: 'line',
@@ -268,6 +275,7 @@ export function buildDrilldownSpec(
     }
 
     case 'backlog': {
+      const backlogEok = Math.round(Number(ctx.salesLatest?.order_backlog_amt ?? 24_700_000_000) / 1e8);
       return {
         key,
         kpiId: 'KPI-029',
@@ -275,14 +283,14 @@ export function buildDrilldownSpec(
         sub: '1차 사업부 → 2차 고객 → 3차 납기월 드릴다운',
         module: '영업',
         unit: '억',
-        currentValue: 247,
+        currentValue: backlogEok,
         gaugeMin: 120,
         gaugeMax: 300,
         stats: [
-          { label: '총 수주잔량', value: '247억', sub: '목표 ≥200억' },
+          { label: '총 수주잔량', value: `${backlogEok}억`, sub: '목표 ≥200억' },
           { label: '당월 수주', value: `${orderEok.toFixed(1)}억`, sub: '신규 유입 포함' },
           { label: '익월 출하예정', value: '195억', sub: '커버리지 78.9%' },
-          { label: '수주 잔량비', value: '1.27개월', sub: '매출 대비' },
+          { label: '수주 잔량비', value: `${(backlogEok / Math.max(1, salesEok)).toFixed(2)}개월`, sub: '매출 대비' },
         ],
         chartTitle: '월별 수주잔량 추이 (억원)',
         chartType: 'bar',
@@ -587,6 +595,83 @@ export function buildDrilldownSpec(
       };
     }
 
+    case 'procurement': {
+      const sups = ctx.procurementLatest ?? [];
+      const avgOtd = sups.length
+        ? Number((sups.reduce((a, s) => a + Number(s.supplier_otd_rate), 0) / sups.length).toFixed(1))
+        : 94.6;
+      const totalPo = sups.reduce((a, s) => a + Number(s.po_count), 0) || 218;
+      const overduePo = sups.reduce((a, s) => a + Number(s.overdue_po_count), 0) || 13;
+      const overdueAmtM = Math.round(sups.reduce((a, s) => a + Number(s.overdue_po_amt), 0) / 1_000_000) || 760;
+      return {
+        key,
+        kpiId: 'KPI-027',
+        title: '공급사 납기준수율 (구매 관제)',
+        sub: '1차 공급사 → 2차 품목 → 3차 미납기 PO 드릴다운',
+        module: '구매',
+        unit: '%',
+        currentValue: avgOtd,
+        gaugeMin: 80,
+        gaugeMax: 100,
+        stats: [
+          { label: '평균 납기준수율', value: `${avgOtd}%`, sub: '주의 <95% · 위험 <90%' },
+          { label: '발주 진행 PO', value: `${totalPo}건`, sub: '당월 누계' },
+          { label: '미납기 PO', value: `${overduePo}건`, sub: `지연금액 ${overdueAmtM}백만원` },
+          { label: '위험 공급사', value: `${sups.filter((s) => Number(s.supplier_otd_rate) < 90).length}곳`, sub: 'OTD <90% 기준' },
+        ],
+        chartTitle: '월별 공급사 평균 납기준수율 추이 (%)',
+        chartType: 'line',
+        labels: [...TREND_MONTHS],
+        actual: [93.1, 94.0, 94.8, 95.2, 94.8, avgOtd],
+        target: [95, 95, 95, 95, 95, 95],
+        levels: [
+          {
+            levelTitle: '1차 · 공급사별 납기 이행 현황',
+            dimensionLabel: '공급사',
+            headers: ['공급사', '자재군', 'PO건수', 'OTD', '상태'],
+            rows: sups.length
+              ? sups.map((s) => {
+                  const r = Number(s.supplier_otd_rate);
+                  const sev = r < 90 ? 'danger' : r < 95 ? 'warn' : 'normal';
+                  return {
+                    id: s.supplier_code,
+                    cells: [s.supplier_name, s.category, `${s.po_count}건`, `${r.toFixed(1)}%`, sev === 'danger' ? '위험' : sev === 'warn' ? '주의' : '정상'],
+                    severity: sev,
+                  };
+                })
+              : [
+                  { id: 'SUP-001', cells: ['한성반도체', '반도체', '48건', '87.5%', '위험'], severity: 'danger' },
+                  { id: 'SUP-003', cells: ['코리아MLCC', '수동소자', '56건', '92.8%', '주의'], severity: 'warn' },
+                ],
+          },
+          {
+            levelTitle: '2차 · 주요 자재 품목별 납기 지연',
+            dimensionLabel: '품목',
+            headers: ['품목코드', '자재명', '공급사', '미납기(백만원)', '상태'],
+            rows: [
+              { id: 'MAT-MCU-01', cells: ['MAT-MCU-01', '차량용 MCU 32bit', '한성반도체', '280', '위험'], severity: 'danger' },
+              { id: 'MAT-PMIC-02', cells: ['MAT-PMIC-02', '전력제어 PMIC', '한성반도체', '140', '위험'], severity: 'danger' },
+              { id: 'MAT-MLCC-03', cells: ['MAT-MLCC-03', '적층 세라믹 커패시터', '코리아MLCC', '215', '주의'], severity: 'warn' },
+            ],
+          },
+          {
+            levelTitle: '3차 · 미납기 PO 상세 내역',
+            dimensionLabel: 'PO',
+            headers: ['PO 번호', '공급사', '품목', '지연일수', '금액(백만원)'],
+            rows: [
+              { id: 'PO-2612-104', cells: ['PO-2612-104', '한성반도체', 'MCU 32bit', '8일', '180'], severity: 'danger' },
+              { id: 'PO-2612-119', cells: ['PO-2612-119', '한성반도체', '전력 PMIC', '6일', '140'], severity: 'danger' },
+              { id: 'PO-2612-128', cells: ['PO-2612-128', '코리아MLCC', 'MLCC 100nF', '4일', '125'], severity: 'warn' },
+            ],
+          },
+        ],
+        insights: [
+          { severity: 'danger', text: '한성반도체 납기준수율(87.5%)이 위험 기준(90%) 미만으로 반도체 리드타임 대체 소싱 검토가 필요합니다.' },
+          { severity: 'warn', text: '코리아MLCC 단가 변동률(+2.1%) 및 미납기 4건에 대한 납기 독촉이 진행 중입니다.' },
+        ],
+      };
+    }
+
     case 'rd':
     default: {
       const proj = ctx.rd?.project_count ?? 9;
@@ -672,6 +757,7 @@ export const AVAILABLE_PRESENTATION_PAGES: PresentationSlide[] = [
   { id: 'dashboard', label: '경영 대시보드' },
   { id: 'sales', label: '영업 / 매출' },
   { id: 'scm', label: 'SCM 종합' },
+  { id: 'procurement', label: '구매 관제' },
   { id: 'production', label: '생산 · 출하' },
   { id: 'quality', label: '품질 (QMS)' },
   { id: 'rd', label: 'R&D / 기술' },

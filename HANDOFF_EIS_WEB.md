@@ -20,6 +20,10 @@
   - `eis-web` 단위 테스트(`npm test`: `node --test --experimental-strip-types tests/*.test.ts`) 5/5 통과.
   - `eis-backend` 통합 테스트(`npm run test:integration`: `node --test test/eis-api.integration.test.mjs`) 3/3 통과.
   - 구 정적 프로토타입(`eis_prototype_v1~v3.html`)을 `archive/legacy-prototypes/`로 아카이브하고 `index.html`을 `:3008`로 연결.
+- **Phase 4 — 중급 관제(`SCR-007` 구매 · `DS-007/008`), 보고서 내보내기, 이슈 편집 확장.**
+  - `eis-backend/db/06_procurement_and_sales_facts.sql`로 `dim_supplier`(5개사), `fact_purchase_kpi`(30행), `fact_sales_kpi`(18행) 적재.
+  - `GET /api/eis/procurement/summary`, `GET /api/eis/sales/summary`, `GET /api/eis/reports/export?format=csv|json` 추가 및 원천 도메인 헬스 경로(`AX-ERP/MES/QMS/SCM/R&D`) 정비.
+  - `eis-web`에 `ProcurementView`(SCR-007 구매 관제, `KPI-027` 3단계 드릴다운 `공급사→품목→PO`, 파레토), `fact_sales_kpi` 실데이터 연동, CSV/JSON 다운로드, 이슈 필터·인라인 편집, 원천 연계 가용성 배지 추가.
 
 ## 2. 실행 및 검증 명령
 - Linux Node PATH 설정: `export PATH="/home/summm1/.local/share/fnm/node-versions/v22.23.5/installation/bin:$PATH"`

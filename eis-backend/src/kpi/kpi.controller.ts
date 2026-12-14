@@ -1,6 +1,12 @@
-// AX-EIS KPI 조회 및 인증 컨텍스트 API 컨트롤러를 제공한다.
-import { Controller, Get, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+// AX-EIS KPI 조회, 보고서 내보내기(CSV/JSON) 및 인증 컨텍스트 API 컨트롤러를 제공한다.
+import { Controller, Get, Query, Req, Res, UseGuards, UseInterceptors } from '@nestjs/common';
 import { KpiService } from './kpi.service';
+
+interface ExportResponse {
+  setHeader(name: string, value: string): void;
+  send(body: string): void;
+  json(body: unknown): void;
+}
 import { CacheGrade } from '../common/cache.interceptor';
 import { RbacGuard, resolveAuthContext } from '../common/rbac.guard';
 
@@ -23,6 +29,18 @@ export class KpiController {
     @Query('toDate') toDate?: string,
   ) {
     return this.svc.execTrends(orgUnit, fromDate, toDate);
+  }
+
+  @Get('procurement/summary')
+  @UseInterceptors(CacheGrade('B'))
+  procurementSummary(@Query('supplierCode') supplierCode?: string) {
+    return this.svc.procurementSummary(supplierCode);
+  }
+
+  @Get('sales/summary')
+  @UseInterceptors(CacheGrade('B'))
+  salesSummary(@Query('orgUnit') orgUnit = 'ALL') {
+    return this.svc.salesSummary(orgUnit);
   }
 
   @Get('production/summary')
@@ -81,6 +99,29 @@ export class KpiController {
   @UseInterceptors(CacheGrade('A'))
   ingestStatus() {
     return this.svc.ingestStatus();
+  }
+
+  @Get('reports/export')
+  async exportReport(
+    @Query('format') format = 'json',
+    @Query('orgUnit') orgUnit = 'ALL',
+    @Query('plantCode') plantCode: string | undefined,
+    @Res() res: ExportResponse,
+  ) {
+    const { report, csv } = await this.svc.exportReportData(orgUnit, plantCode);
+    if (String(format).toLowerCase() === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="ax-eis-report.csv"');
+      res.send(csv);
+      return;
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.json({
+      success: true,
+      message: '',
+      data: report,
+      meta: { generatedAt: report.generatedAt },
+    });
   }
 
   @Get('auth/me')

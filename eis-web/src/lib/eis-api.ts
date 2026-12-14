@@ -105,6 +105,59 @@ export interface IngestLogRow {
   created_at: string;
 }
 
+export interface SourceHealthRow {
+  system: string;
+  url: string;
+  status: string;
+}
+
+export interface PurchaseSupplierRow {
+  report_date: string;
+  supplier_code: string;
+  supplier_name: string;
+  category: string;
+  po_count: number;
+  overdue_po_count: number;
+  supplier_otd_rate: string;
+  price_variance: string;
+  overdue_po_amt: string;
+}
+
+export interface PurchaseTrendPoint {
+  report_date: string;
+  po_count: number;
+  overdue_po_count: number;
+  supplier_otd_rate: string;
+  price_variance: string;
+  overdue_po_amt: string;
+}
+
+export interface ProcurementSummaryResponse {
+  latest: PurchaseSupplierRow[];
+  trend: PurchaseTrendPoint[];
+  totals: {
+    total_po_count: number;
+    total_overdue_po_count: number;
+    avg_supplier_otd_rate: number;
+    avg_price_variance: number;
+    total_overdue_po_amt: number;
+  };
+}
+
+export interface SalesPoint {
+  report_date: string;
+  org_code: string;
+  sales_amt: string;
+  op_profit_rate: string;
+  order_backlog_amt: string;
+  order_amt: string;
+}
+
+export interface SalesSummaryResponse {
+  latest: SalesPoint | null;
+  trend: SalesPoint[];
+}
+
 export interface AuthMeResponse {
   authenticated: boolean;
   source: 'jwt' | 'dev-header' | 'anonymous';
@@ -190,8 +243,20 @@ export const eisApi = {
     fetchJson<RdSummary[]>(`/api/eis/rd/trends?orgUnit=${encodeURIComponent(orgUnit)}`),
   kpiDefinitions: () => fetchJson<KpiDefinition[]>('/api/eis/kpi/definitions'),
   masterSummary: () => fetchJson<MasterSummary>('/api/eis/master/summary'),
+  procurementSummary: (supplierCode?: string) =>
+    fetchJson<ProcurementSummaryResponse>(
+      `/api/eis/procurement/summary${supplierCode ? `?supplierCode=${encodeURIComponent(supplierCode)}` : ''}`,
+    ),
+  salesSummary: (orgUnit = 'ALL') =>
+    fetchJson<SalesSummaryResponse>(`/api/eis/sales/summary?orgUnit=${encodeURIComponent(orgUnit)}`),
   ingestStatus: () => fetchJson<IngestLogRow[]>('/api/eis/ingest/status'),
+  sourcesHealth: () => fetchJson<SourceHealthRow[]>('/api/eis/internal/kpi/sources-health'),
   authMe: () => fetchJson<AuthMeResponse>('/api/eis/auth/me'),
+  reportExportUrl: (format: 'csv' | 'json', orgUnit = 'ALL', plantCode?: string) => {
+    const params = new URLSearchParams({ format, orgUnit });
+    if (plantCode) params.set('plantCode', plantCode);
+    return `/api/eis/reports/export?${params.toString()}`;
+  },
   listIssues: (status?: string) =>
     fetchJson<EisIssue[]>(`/api/eis/issues${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   createIssue: (payload: {
@@ -220,5 +285,20 @@ export const eisApi = {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
+    }),
+  updateIssue: (
+    id: number | string,
+    payload: {
+      title?: string;
+      priority?: 'high' | 'mid' | 'low';
+      owner?: string;
+      due_date?: string;
+      status?: 'open' | 'doing' | 'done';
+    },
+  ) =>
+    fetchJson<EisIssue>(`/api/eis/issues/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     }),
 };
